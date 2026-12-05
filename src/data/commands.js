@@ -49,6 +49,8 @@ export function foodCommand(flavorKey, textureKey) {
 
 /** Pantry & Juice Bar items mapped to authentic Boom food codes. */
 export const PANTRY_ITEMS = Object.freeze([
+  { id: 'water', icon: '💧', en: 'Fresh Water', it: 'Acqua fresca', flavor: 'refreshing', texture: 'glug', price: 0 },
+  { id: 'icecubes', icon: '🧊', en: 'Ice Cubes', it: 'Ghiaccio', flavor: 'cold', texture: 'crunch', price: 0 },
   { id: 'peanuts', icon: '🥜', en: 'Peanuts', it: 'Arachidi', flavor: 'like', texture: 'crunch', price: 5 },
   { id: 'banana', icon: '🍌', en: 'Banana', it: 'Banana', flavor: 'like', texture: 'nibbles', price: 5 },
   { id: 'spaghetti', icon: '🍝', en: 'Spaghetti', it: 'Spaghetti', flavor: 'like', texture: 'slurp', price: 10 },
@@ -59,7 +61,6 @@ export const PANTRY_ITEMS = Object.freeze([
   { id: 'cookie', icon: '🍪', en: 'Ice Cream Sandwich', it: 'Biscotto gelato', flavor: 'sweet', texture: 'nibbles', price: 10 },
   { id: 'strawberry', icon: '🍓', en: 'Strawberry', it: 'Fragola', flavor: 'sweet', texture: 'slurp', price: 5 },
   { id: 'icecream', icon: '🍦', en: 'Ice Cream', it: 'Gelato', flavor: 'cold', texture: 'slurp', price: 10 },
-  { id: 'icecubes', icon: '🧊', en: 'Ice Cubes', it: 'Ghiaccio', flavor: 'cold', texture: 'crunch', price: 0 },
   { id: 'lemon', icon: '🍋', en: 'Lemon', it: 'Limone', flavor: 'sour', texture: 'nibbles', price: 5 },
   { id: 'chili', icon: '🌶️', en: 'Chili Pepper', it: 'Peperoncino', flavor: 'spicy', texture: 'crunch', price: 10 },
   { id: 'wasabi', icon: '🟢', en: 'Wasabi Peas', it: 'Piselli wasabi', flavor: 'spicy', texture: 'nibbles', price: 10 },

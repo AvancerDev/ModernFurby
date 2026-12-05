@@ -59,12 +59,17 @@ Every pantry item maps to `foodCommand(flavorKey, textureKey) = flavor.base + fl
 | `hot` (Caldo) | 380 | Hot tea (`glug`, `+5`) | **385** |
 | `cold` (Freddo) | 386 | Ice cream (`slurp`, `+4`) / Ice cubes (`crunch`, `+0`) | **390 / 386** |
 | `spicy` (Piccante) | 392 | Chili (`crunch`, `+0`) / Wasabi (`nibbles`, `+3`) | **392 / 395** |
-| `refreshing` | 398 | Mint cooler (`glug`, `+5`) | **403** |
+| `refreshing` | 398 | Fresh water (`glug`, `+5`, **free**) / Mint cooler (`glug`, `+5`) | **403** |
+
+### 2.2 Pantry economy & free food
+- The slanted shelf scrolls via touch drag, mouse drag, mouse wheel/trackpad and the overlay `‹` / `›` buttons.
+- **Fresh Water (`water`, cmd `403`)** and **Ice Cubes (`icecubes`, cmd `386`)** sit first on the shelf at **0 F (`GRATIS` / `FREE`)**; Chicken Bone (`356`), Rubber Chicken (`417`) and Toilet Paper (`419`) are also free.
+- Free items feed immediately. Paid items (`price > 0`) open `confirmSpend()` first (showing current balance, cost and balance after); Furbucks are deducted atomically via `trySpendFurbucks(cost)` only on confirm, and the HUD bill flashes red / floats `−F{cost}`.
 | `caffeinated` | 410 | Cola (`glug`, `+5`) | **415** |
 | `spitting` | 416 | Rubber chicken (`chomp`, `+1`) / Toilet paper (`slurp`, `+3`) | **417 / 419** |
 | `vomit` | 421 | Oyster (`slurp`, `+3`) | **424** |
 
-### 2.2 Sickbay illnesses & cures (`ILLNESSES`, `checkCure`)
+### 2.3 Sickbay illnesses & cures (`ILLNESSES`, `checkCure`)
 Mixer ingredients: **Honey (`honey`), Freshmint Candy (`mint`), Cola (`cola`), Hot Teapot (`teapot`), Ice Cubes (`ice`)**.
 - Each illness accepts **two alternative recipes** (shown in `ILLNESSES[id].cures`; the primary recipe's ingredient icons are drawn inside the X-ray stomach).
 - **Order does not matter**, and **double doses of the same ingredient are allowed** (tap the same shelf jar twice).
@@ -93,14 +98,24 @@ Mixer ingredients: **Honey (`honey`), Freshmint Candy (`mint`), Cola (`cola`), H
 | Furbling Spa item: loved / disliked / neutral-complete | `821` / `774` / `866` |
 
 ### 3.2 Egg unlocks (`EGG_UNLOCKS`, 20 designs)
-Unlocked via their physical Boom/QR ComAir codes (`584–589`, `732`, `734`, `736–744`, `810`, plus special golden/crystal entries) or purchased with Furbucks:
-- Regular eggs: **100 F**
-- Crystal / Rainbow eggs: **500 F**
-- Golden egg: **1000 F**
+Eggs are **single-use** and **cannot be bought infinitely with Furbucks**:
+- **Starter egg:** new saves start at level 1 with 1 `triangles` egg token (`eggs.inventory`).
+- **Level-ups:** each time the main Furby gains a level (`100 XP`), `addXp()` awards **+50 Furbucks** and calls `grantEggToken()` once — unlocking the first still-undiscovered design in `EGG_UNLOCKS` and showing a level-up celebration (modal, or toast if a modal/naming/incubator is active).
+- **Single use:** starting incubation calls `consumeEggToken(draft, eggId)`, decrementing that egg's count immediately. `eggs.discovered` keeps the codex design visible (marked `✓ / GIÀ USATO` once its count reaches 0).
+- **ComAir egg codes:** physical Boom/QR egg commands (`584–589`, `732`, `734`, `736–744`, `810`, plus crystal/golden entries) grant 1 single-use token for that design (15 s de-duplication per code); Boost personality reports also grant their mapped egg once when undiscovered.
+- **After all 20 designs are discovered:** repeat grants cycle the regular pool (excluding Golden, Crystal and Rainbow motifs), switching to the full 20-egg pool every 5th repeat (`repeats % 5 === 4`).
+- **Juice Bar:** Water and Ice Cubes are free (`juicePrice: 0`). Adding ingredients does not charge immediately; tapping the blender confirms the total once via `confirmSpend()` before blending. Emptying (`SVUOTA`) is always free.
 
-### 3.3 Sending Furblings to Furby City (`sendFurblingToCity`)
+### 3.3 Multi-Furbling Nursery & pet carousel
+- Every hatched (or recalled) Furbling is appended to `furblings[]` via `addFurbling()` with its own unique `uid` — **siblings are never overwritten**.
+- The active pet is `activeFurblingUid` (`null` = main Furby Boom). `getPetList()` orders `[main Furby, ...furblings]`; `nextPetTarget(±1)` / `stepActivePet(±1)` wrap in both directions.
+- Home and Nursery show the `petSwitcherStrip` (`‹  dots  NAME · i/N  ›`), animate directional slides (`pet-slide-from-right` / `pet-slide-from-left`), respond to `ArrowLeft` / `ArrowRight` and horizontal wall swipes (≥ 48 px), and coalesce consecutive carousel steps into one history entry so Back does not replay every swipe.
+- Inactive Furblings' needs decay at half speed (1 point per 6 ticks vs 3 ticks for the active Furbling).
+- Sending one Furbling to Furby City (`sendFurblingToCity(uid)`) removes only that `uid`; recalling from the city zeppelin opens a resident picker and works even when other Furblings are already in the Nursery.
+
+### 3.4 Sending Furblings to Furby City (`sendFurblingToCity`)
 - Free (and **+40 F / +30 XP bonus**) if average Furbling need `(play + spa + juice) / 3 >= 60`; otherwise costs **50 F**.
-- Every **4th resident** (`city.length % 4 === 0`) automatically unlocks the next locked egg as a city gift.
+- Every **4th resident** (`city.length % 4 === 0`) grants 1 single-use egg token via `grantEggToken()`. Tower roofs paint designs from `eggs.discovered`.
 - Towers: **6 towers × 9 windows = 54 apartments**, each tower roof painted with an unlocked egg pattern.
 - Milestone gift track (`CITY_GIFTS`, claimed via the gift button / `cityGiftTier`):
   - **4 residents:** +50 F + surprise egg

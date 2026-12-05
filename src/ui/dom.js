@@ -1,6 +1,19 @@
-import { getState, update, tr } from '../state/store.js';
+import {
+  getState,
+  update,
+  subscribe,
+  tr,
+  setLang,
+  trySpendFurbucks,
+  getActiveFurbling,
+  getFurblingById,
+  getActivePet,
+  stepActivePet,
+} from '../state/store.js';
 import { onSessionEvent } from '../comair/session.js';
 import { iconSvg, furbySvg } from './art.js';
+import { itemArtSvg } from './item-art.js';
+import { getNameById } from '../data/boom-data.js';
 
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -134,14 +147,84 @@ export function playTone(freq, durationSec = 0.14, type = 'triangle', volume = 0
   toneBurst(ctx, freq, freq, durationSec, type, volume);
 }
 
-/* ===== Shared HUD components ===== */
+/* ===== Shared HUD components (live-reactive Furbucks & dock badges) ===== */
+const liveBills = new Set();
+const liveDocks = new Set();
+let hudSubscribed = false;
+
+function paintBill(node, amount, animate) {
+  const prev = node._billAmount;
+  const val = node.querySelector('.bill-val');
+  if (val) val.textContent = String(amount);
+  node.setAttribute('aria-label', `Furbucks: ${amount}`);
+  node._billAmount = amount;
+  if (animate && prev !== undefined && prev !== amount) {
+    node.classList.remove('bill-gain', 'bill-spend');
+    void node.offsetWidth;
+    node.classList.add(amount > prev ? 'bill-gain' : 'bill-spend');
+  }
+}
+
+function paintDock(nav, s) {
+  const nurseryBadge = nav.querySelector('[data-dock-badge="nursery"]');
+  if (nurseryBadge) nurseryBadge.textContent = String(s.furblings.length);
+  const cityBadge = nav.querySelector('[data-dock-badge="city"]');
+  if (cityBadge) cityBadge.textContent = String(s.city.length);
+  const eggsBtn = nav.querySelector('[data-dock-id="eggs"]');
+  if (eggsBtn) eggsBtn.classList.toggle('active-dot', Boolean(s.eggs.incubating));
+}
+
+function ensureHudSubscription() {
+  if (hudSubscribed) return;
+  hudSubscribed = true;
+  subscribe((s) => {
+    for (const node of liveBills) {
+      if (!node.isConnected) liveBills.delete(node);
+      else paintBill(node, s.furbucks, true);
+    }
+    for (const nav of liveDocks) {
+      if (!nav.isConnected) liveDocks.delete(nav);
+      else paintDock(nav, s);
+    }
+  });
+}
+
 export function furbucksBill() {
+  ensureHudSubscription();
   const amount = getState().furbucks;
-  return el(
+  const node = el(
     'div',
     { class: 'furbucks-bill', role: 'status', 'aria-label': `Furbucks: ${amount}` },
     el('span', { class: 'bill-f', text: 'F' }),
     el('span', { class: 'bill-val', text: String(amount) }),
+  );
+  node._billAmount = amount;
+  liveBills.add(node);
+  return node;
+}
+
+/** Explicit IT / EN selector: highlighted button = ACTIVE language. */
+export function langSwitcher({ onChange = null, compact = false } = {}) {
+  const current = getState().lang;
+  const btn = (code, label) =>
+    el('button', {
+      class: `lang-seg-btn ${current === code ? 'is-active' : ''}`,
+      type: 'button',
+      'aria-pressed': String(current === code),
+      'aria-label': code === 'it' ? 'Italiano' : 'English',
+      text: label,
+      onClick: () => {
+        if (getState().lang === code) return;
+        playSfx('tap');
+        setLang(code);
+        onChange?.(code);
+      },
+    });
+  return el(
+    'div',
+    { class: `lang-segmented ${compact ? 'compact' : ''}`, role: 'group', 'aria-label': 'Language / Lingua' },
+    btn('it', 'IT'),
+    btn('en', 'EN'),
   );
 }
 
@@ -250,6 +333,7 @@ export function needTube({ id, value, color, icon, label, onClick }) {
 }
 
 export function dockBar({ active = 'home', navigate, onScan, onPause }) {
+  ensureHudSubscription();
   const s = getState();
   const countCity = s.city.length;
   const eggActive = Boolean(s.eggs.incubating);
@@ -262,7 +346,8 @@ export function dockBar({ active = 'home', navigate, onScan, onPause }) {
         class: `dock-btn ${active === id ? 'is-active' : ''} ${dot ? 'active-dot' : ''}`,
         'aria-label': label,
         title: label,
-        html: iconSvg(icon, 42) + (badge !== null ? `<span class="dock-badge">${badge}</span>` : ''),
+        dataset: { dockId: id },
+        html: iconSvg(icon, 42) + (badge !== null ? `<span class="dock-badge" data-dock-badge="${id}">${badge}</span>` : ''),
         style: active === id ? { background: 'rgba(168,85,247,.25)', outline: '2px solid #a855f7' } : null,
         onClick: () => {
           playSfx('tap');
@@ -271,12 +356,12 @@ export function dockBar({ active = 'home', navigate, onScan, onPause }) {
       },
     );
 
-  return el(
+  const nav = el(
     'nav',
     { class: 'dock-bar', 'aria-label': tr('Navigazione principale', 'Main navigation') },
     furbucksBill(),
     btn('eggs', 'egg', tr('Uova e incubatrice', 'Eggs & incubator'), null, null, eggActive),
-    btn('nursery', 'nest', tr('Nursery Furbling', 'Furbling nursery'), s.furbling ? 1 : 0),
+    btn('nursery', 'nest', tr('Nursery Furbling', 'Furbling nursery'), s.furblings.length),
     btn('city', 'city', tr('Furby City', 'Furby City'), countCity),
     btn('translator', 'translator', tr('Traduttore Furbish', 'Furbish translator'), null, null, micOn),
     btn('scan', 'scan', tr('Scansiona Furby Boom', 'Scan Furby Boom'), null, onScan),
@@ -293,6 +378,8 @@ export function dockBar({ active = 'home', navigate, onScan, onPause }) {
         })
       : btn('lab', 'lab', 'ComAir Lab'),
   );
+  liveDocks.add(nav);
+  return nav;
 }
 
 /* ===== Overlays, modals, rewards ===== */
@@ -398,17 +485,9 @@ export function openSettingsModal({ navigate, onReset = null }) {
           'div',
           { class: 'setting-toggle-row' },
           el('span', { text: tr('Lingua dell’app', 'App language') }),
-          el('button', {
-            class: 'btn-chunky tone-cyan small',
-            style: { fontSize: '17px' },
-            text: state.lang === 'it' ? 'IT → EN' : 'EN → IT',
-            onClick: () => {
-              playSfx('tap');
-              update((d) => {
-                d.lang = d.lang === 'it' ? 'en' : 'it';
-              });
-              modalRef.close();
-              openSettingsModal({ navigate, onReset });
+          langSwitcher({
+            onChange: () => {
+              if (modalRef.bodyEl) modalRef.bodyEl.replaceChildren(...buildBody(modalRef).childNodes);
             },
           }),
         ),
@@ -481,10 +560,11 @@ export function openSettingsModal({ navigate, onReset = null }) {
     );
   };
 
-  const modalRef = { close: () => {} };
+  const modalRef = { close: () => {}, bodyEl: null };
   const body = buildBody(modalRef);
   const m = showModal(body);
   modalRef.close = m.close;
+  modalRef.bodyEl = body;
   return m;
 }
 
@@ -503,6 +583,7 @@ const RX_MOODS = [
 export function createFurbyAvatar({
   size = 200,
   furbling = false,
+  furblingUid = null,
   hat = null,
   getPatternId = null,
   onInteract = null,
@@ -518,12 +599,14 @@ export function createFurbyAvatar({
     style: { position: 'relative', display: 'inline-flex', flexDirection: 'column', alignItems: 'center' },
   });
   const txWaves = el('div', { class: 'tx-waves' });
-  const bubble = el('div', { class: 'speech-bubble', style: { display: 'none', position: 'absolute', bottom: '92%', zIndex: 20, width: 'max-content', maxWidth: '230px' } });
+  const bubble = el('div', { class: 'speech-bubble', style: { display: 'none' } });
 
   const resolvePattern = () => {
     if (getPatternId) return getPatternId();
     const s = getState();
-    return furbling ? s.furbling?.patternId ?? s.furby.patternId : s.furby.patternId;
+    return furbling
+      ? (furblingUid ? getFurblingById(furblingUid, s)?.patternId : getActiveFurbling(s)?.patternId) ?? s.furby.patternId
+      : s.furby.patternId;
   };
 
   let svgNode = null;
@@ -563,10 +646,12 @@ export function createFurbyAvatar({
   function say(furbishLine, translation, durationMs = 3600) {
     if (!showBubble) return;
     bubble.style.display = 'block';
-    bubble.replaceChildren(
+    // Native replaceChildren() stringifies null into a "null" Text node: filter first.
+    const parts = [
       furbishLine ? el('span', { class: 'furbish-line', text: furbishLine }) : null,
-      el('span', { text: translation }),
-    );
+      translation ? el('span', { text: translation }) : null,
+    ].filter(Boolean);
+    bubble.replaceChildren(...parts);
     if (bubbleTimer) clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => {
       bubble.style.display = 'none';
@@ -614,4 +699,317 @@ export function createFurbyAvatar({
   wrap.append(txWaves, bubble);
   paint();
   return api;
+}
+
+/* =====================================================================
+ * Scrollable slanted shelf (touch pan-x + mouse drag + wheel + arrows)
+ * ===================================================================== */
+export function createSlantedShelf(itemNodes, { ariaLabel = '' } = {}) {
+  const scroller = el('div', { class: 'slanted-shelf', role: 'list', 'aria-label': ariaLabel }, itemNodes);
+  const prevBtn = el('button', {
+    class: 'shelf-arrow prev',
+    type: 'button',
+    'aria-label': tr('Scorri a sinistra', 'Scroll left'),
+    html: '<svg viewBox="0 0 20 24" width="16" height="20"><path d="M14 2 L4 12 L14 22" fill="none" stroke="#120a24" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    onClick: () => {
+      playSfx('tap');
+      scroller.scrollBy({ left: -190, behavior: 'smooth' });
+    },
+  });
+  const nextBtn = el('button', {
+    class: 'shelf-arrow next',
+    type: 'button',
+    'aria-label': tr('Scorri a destra', 'Scroll right'),
+    html: '<svg viewBox="0 0 20 24" width="16" height="20"><path d="M6 2 L16 12 L6 22" fill="none" stroke="#120a24" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    onClick: () => {
+      playSfx('tap');
+      scroller.scrollBy({ left: 190, behavior: 'smooth' });
+    },
+  });
+
+  const wrap = el('div', { class: 'slanted-shelf-wrap' }, scroller);
+  const node = el('div', { class: 'shelf-nav-wrap' }, prevBtn, wrap, nextBtn);
+
+  function refresh() {
+    const max = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+    const x = scroller.scrollLeft;
+    prevBtn.disabled = max <= 2 || x <= 2;
+    nextBtn.disabled = max <= 2 || x >= max - 2;
+    node.classList.toggle('is-scrollable', max > 2);
+  }
+  scroller.addEventListener('scroll', refresh, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(refresh);
+    ro.observe(scroller);
+  }
+
+  // Vertical mouse wheel / trackpad scrolls the horizontal shelf.
+  scroller.addEventListener(
+    'wheel',
+    (ev) => {
+      if (scroller.scrollWidth <= scroller.clientWidth) return;
+      if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
+        ev.preventDefault();
+        scroller.scrollLeft += ev.deltaY;
+      }
+    },
+    { passive: false },
+  );
+
+  // Desktop mouse drag-to-scroll (suppresses accidental item click after a drag).
+  let dragStartX = 0;
+  let dragStartScroll = 0;
+  let mouseDragging = false;
+  let movedPx = 0;
+  scroller.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
+    mouseDragging = true;
+    movedPx = 0;
+    dragStartX = ev.clientX;
+    dragStartScroll = scroller.scrollLeft;
+  });
+  scroller.addEventListener('pointermove', (ev) => {
+    if (!mouseDragging) return;
+    const dx = ev.clientX - dragStartX;
+    if (Math.abs(dx) > 6 && !scroller.classList.contains('is-dragging')) {
+      scroller.classList.add('is-dragging');
+      try { scroller.setPointerCapture(ev.pointerId); } catch {}
+    }
+    if (scroller.classList.contains('is-dragging')) {
+      movedPx = Math.abs(dx);
+      scroller.scrollLeft = dragStartScroll - dx;
+    }
+  });
+  const endMouseDrag = () => {
+    if (!mouseDragging) return;
+    mouseDragging = false;
+    scroller.classList.remove('is-dragging');
+  };
+  scroller.addEventListener('pointerup', endMouseDrag);
+  scroller.addEventListener('pointercancel', endMouseDrag);
+  scroller.addEventListener(
+    'click',
+    (ev) => {
+      if (movedPx > 6) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        movedPx = 0;
+      }
+    },
+    true,
+  );
+
+  requestAnimationFrame(refresh);
+  setTimeout(refresh, 120);
+  return { node, scroller, refresh };
+}
+
+/* =====================================================================
+ * Furbucks spend confirmation dialog
+ * ===================================================================== */
+export function confirmSpend({ title, itemName = '', artKey = null, artHtml = '', cost, actionIt = 'CONFERMA', actionEn = 'CONFIRM', onConfirm }) {
+  const price = Math.max(0, Math.round(Number(cost) || 0));
+  if (price === 0) {
+    onConfirm?.();
+    return null;
+  }
+  const balance = getState().furbucks;
+  const affordable = balance >= price;
+  const art = artHtml || (artKey ? itemArtSvg(artKey, 56) : '');
+
+  const modal = showModal(
+    el(
+      'div',
+      { class: 'spend-modal' },
+      el('h2', { text: title || tr('CONFERMA ACQUISTO', 'CONFIRM PURCHASE') }),
+      art || itemName
+        ? el(
+            'div',
+            { class: 'spend-item-preview' },
+            art ? el('span', { html: art, style: { display: 'inline-flex' } }) : null,
+            itemName ? el('strong', { text: itemName }) : null,
+          )
+        : null,
+      el(
+        'div',
+        { class: 'spend-summary' },
+        el('div', {}, el('span', { text: tr('Saldo attuale', 'Current balance') }), el('b', { text: `F ${balance}` })),
+        el('div', { class: 'spend-cost' }, el('span', { text: tr('Costo', 'Cost') }), el('b', { text: `− F ${price}` })),
+        el('div', { class: affordable ? 'spend-after' : 'spend-after insufficient' },
+          el('span', { text: tr('Saldo dopo', 'Balance after') }),
+          el('b', { text: affordable ? `F ${balance - price}` : tr('Furbucks insufficienti!', 'Not enough Furbucks!') })),
+      ),
+      el(
+        'div',
+        { style: { display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap', marginTop: '12px' } },
+        el('button', {
+          class: 'btn-chunky tone-lime small',
+          disabled: !affordable,
+          text: `${tr(actionIt, actionEn)} · F${price}`,
+          onClick: () => {
+            if (!trySpendFurbucks(price)) {
+              playSfx('error');
+              showToast(tr('Furbucks insufficienti!', 'Not enough Furbucks!'), 'error');
+              modal.close();
+              return;
+            }
+            playSfx('coin');
+            modal.close();
+            onConfirm?.();
+          },
+        }),
+        el('button', {
+          class: 'btn-chunky tone-dark small',
+          text: tr('ANNULLA', 'CANCEL'),
+          onClick: () => {
+            playSfx('tap');
+            modal.close();
+          },
+        }),
+      ),
+    ),
+  );
+  return modal;
+}
+
+/* =====================================================================
+ * Pet carousel: main Furby <-> all hatched Furblings
+ * ===================================================================== */
+export function switchPet(dir, navigate) {
+  const target = stepActivePet(dir);
+  if (!target.changed) return target;
+  playSfx('tap');
+  navigate(target.kind === 'furbling' ? 'nursery' : 'home', { slideDir: dir < 0 ? -1 : 1, petSwitch: true });
+  return target;
+}
+
+export function jumpToPet(uid, navigate) {
+  const s = getState();
+  const order = [null, ...s.furblings.map((f) => f.uid)];
+  const fromIdx = Math.max(0, order.indexOf(s.activeFurblingUid));
+  const toIdx = order.indexOf(uid);
+  if (toIdx < 0) return;
+  const dir = toIdx === fromIdx ? 0 : toIdx > fromIdx ? 1 : -1;
+  if (dir !== 0) {
+    update((d) => {
+      d.activeFurblingUid = uid;
+    });
+  }
+  playSfx('tap');
+  navigate(uid ? 'nursery' : 'home', { slideDir: dir, petSwitch: dir !== 0 });
+}
+
+/** Slim strip between room wall and XP/needs: [ ‹ ] dots + name [ › ] */
+export function petSwitcherStrip({ navigate, emptyNursery = false } = {}) {
+  const s = getState();
+  const active = getActivePet(s);
+  const total = active.total;
+  const hasMultiple = total > 1;
+  const prevTarget = hasMultiple ? stepPreview(-1) : null;
+  const nextTarget = hasMultiple ? stepPreview(1) : null;
+  const activeName = emptyNursery ? tr('NURSERY VUOTA', 'EMPTY NURSERY') : getNameById(active.pet.nameId).upper;
+
+  function stepPreview(dir) {
+    const order = [null, ...s.furblings.map((f) => f.uid)];
+    const idx = Math.max(0, order.indexOf(s.activeFurblingUid));
+    const nextUid = order[(idx + (dir < 0 ? -1 : 1) + order.length) % order.length];
+    const pet = nextUid ? getFurblingById(nextUid, s) : s.furby;
+    return { uid: nextUid, label: getNameById(pet.nameId).upper };
+  }
+
+  const dots = emptyNursery
+    ? null
+    : el(
+        'div',
+        { class: 'pet-dots', role: 'tablist', 'aria-label': tr('I tuoi Furby', 'Your Furbys') },
+        [null, ...s.furblings.map((f) => f.uid)].map((uid, i) => {
+          const pet = uid ? getFurblingById(uid, s) : s.furby;
+          const label = getNameById(pet.nameId).upper;
+          return el('button', {
+            class: `pet-dot ${uid === null ? 'is-main' : 'is-furbling'} ${i === active.index && !emptyNursery ? 'is-active' : ''}`,
+            type: 'button',
+            role: 'tab',
+            'aria-selected': String(i === active.index && !emptyNursery),
+            'aria-label': `${uid === null ? 'Furby Boom' : 'Furbling'} ${label}`,
+            title: label,
+            onClick: () => jumpToPet(uid, navigate),
+          });
+        }),
+      );
+
+  return el(
+    'div',
+    { class: 'pet-switcher-strip' },
+    el('button', {
+      class: 'pet-step-btn',
+      type: 'button',
+      'aria-label': prevTarget ? `${tr('Precedente', 'Previous')}: ${prevTarget.label}` : tr('Torna al Furby principale', 'Back to main Furby'),
+      title: prevTarget ? prevTarget.label : getNameById(s.furby.nameId).upper,
+      html: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 4 L6 12 L15 20" fill="none" stroke="#120a24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      onClick: () => {
+        if (hasMultiple) switchPet(-1, navigate);
+        else jumpToPet(null, navigate);
+      },
+    }),
+    el(
+      'div',
+      { class: 'pet-switcher-center' },
+      dots,
+      el('span', { class: 'pet-switcher-name', text: emptyNursery ? activeName : `${activeName} · ${active.index + 1}/${total}` }),
+    ),
+    el('button', {
+      class: 'pet-step-btn',
+      type: 'button',
+      'aria-label': nextTarget ? `${tr('Successivo', 'Next')}: ${nextTarget.label}` : tr('Vai alle uova Furbling', 'Go to Furbling eggs'),
+      title: nextTarget ? nextTarget.label : tr('Schiudi un Furbling!', 'Hatch a Furbling!'),
+      html: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M9 4 L18 12 L9 20" fill="none" stroke="#120a24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      onClick: () => {
+        playSfx('tap');
+        if (hasMultiple) switchPet(1, navigate);
+        else navigate(s.eggs.incubating ? 'incubator' : 'eggs');
+      },
+    }),
+  );
+}
+
+/** Horizontal swipe on the room wall + ArrowLeft/ArrowRight keys. */
+export function bindPetNavigation(wallEl, { navigate, addCleanup }) {
+  if (wallEl) {
+    let startX = null;
+    let startY = null;
+    wallEl.addEventListener('pointerdown', (ev) => {
+      if (ev.target.closest('button')) return;
+      startX = ev.clientX;
+      startY = ev.clientY;
+    });
+    wallEl.addEventListener('pointerup', (ev) => {
+      if (startX === null) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      startX = null;
+      if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        switchPet(dx < 0 ? 1 : -1, navigate);
+      }
+    });
+    wallEl.addEventListener('pointercancel', () => {
+      startX = null;
+    });
+  }
+  const onKey = (ev) => {
+    if (document.getElementById('modal-root')?.children.length) return;
+    if (ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      switchPet(-1, navigate);
+    } else if (ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      switchPet(1, navigate);
+    }
+  };
+  window.addEventListener('keydown', onKey);
+  addCleanup(() => window.removeEventListener('keydown', onKey));
+}
+
+export function applySlideClass(node, slideDir) {
+  if (!node || !slideDir) return;
+  node.classList.add(slideDir > 0 ? 'pet-slide-from-right' : 'pet-slide-from-left');
 }

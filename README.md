@@ -14,7 +14,7 @@ npm run dev        # http://localhost:5173
 ```
 
 ```bash
-npm test           # 34 Vitest unit tests (packets, Boost swizzle, Goertzel DSP, game data)
+npm test           # 46 Vitest unit tests (packets, Boost swizzle, Goertzel DSP, game data, v2 store/economy/multi-Furbling)
 npm run build      # static production bundle in dist/ (relative base ./ — works on any subpath)
 npm run preview    # serve dist/ locally
 ```
@@ -49,17 +49,17 @@ Choose **USA VIRTUALE / USE VIRTUAL** on the splash screen (or in ComAir Lab).
 | Area | Screens | Highlights |
 |---|---|---|
 | **Onboarding** | Splash, Scan, Naming | Radar scan (physical 427→Boost or virtual DSP loop), dual Furbish name wheels with momentum/wheel/keyboard, Furbish meanings, 130 names (15 & 97 unselectable, like the original). |
-| **Furby Care** | Home, Shower, Pantry, Sickbay X-Ray, Poop Station | Escalator room & 4 animated need tubes; shower with `TEMP` & `JET` levers + temperature dial; 22 draggable/tappable foods with taste/texture reactions & spitting/vomiting; X-ray skeleton revealing the 2 cure ingredients in the stomach (5 illnesses × cures, spoiled-medicine vomiting); toilet surprises & air freshener. |
-| **Furblings & City** | Eggs, Incubator, Nursery, Juice Bar, Furbling Spa, Furby City | 20 egg unlocks (ComAir commands or Furbucks), rub-to-hatch incubator with crack stages, 3 Furbling needs (Play / Spa / Juice), 1–3 ingredient smoothie blender, 3-step Spa (Wash → Pamper → Style) with personality tastes, 54-window sunset Furby City (6 towers × 9 apartments), golden blimp recall, milestone gifts at 4 / 8 / 12 residents. |
+| **Furby Care** | Home, Shower, Pantry, Sickbay X-Ray, Poop Station | Escalator room & 4 animated need tubes; shower with `TEMP` & `JET` levers + temperature dial; scrollable slanted shelf of 23 foods (free Water & Ice first, Furbucks spend confirmation before paid food) with taste/texture reactions & spitting/vomiting; X-ray skeleton revealing the 2 cure ingredients in the stomach (5 illnesses × cures, spoiled-medicine vomiting); toilet surprises & air freshener. |
+| **Furblings & City** | Eggs, Incubator, Nursery, Juice Bar, Furbling Spa, Furby City | 20 single-use egg designs (1 egg + 50 F granted at every main-Furby level-up, plus ComAir egg codes & city gifts — never infinitely purchasable), rub-to-hatch incubator with crack stages, multi-Furbling Nursery with fluid ‹ › / swipe / arrow-key carousel across main Furby and all siblings, 3 Furbling needs (Play / Spa / Juice), 1–3 ingredient smoothie blender (free Water/Ice, total confirmed before blending), 3-step Spa (Wash → Pamper → Style) with personality tastes, 54-window sunset Furby City (6 towers × 9 apartments), golden blimp recall, milestone gifts at 4 / 8 / 12 residents. |
 | **Mini-games** | Games menu, Hide & Seek, Furball, Singalong / Freestyle | 3×9 hot-or-cold balloon rounds (`792–797`, `805`), 5-shot power-kick Furball (`848/849/894`), 3-lane rhythm Singalong (`DOH`/`KAH`/`BOO` — tap or `A`/`S`/`D`, golden `899` Freestyle notes). |
 | **ComAir Tools** | Translator, ComAir Lab + desktop ComAir Monitor | Mic-listening Furbish↔IT/EN translator (`813` query + 352-phrase searchable dictionary, tap any phrase to TX it); raw `0..1023` packet inspector with color-coded prefix/data/checksum/footer dibits and interleaved `X` sync slots; `.wav` export; acoustic speaker→mic loopback self-test; PCM→DSP virtual RX test; 15-group command catalog; live TX/RX log with raw dibits. |
 
 On screens **≥ 1080 px wide**, the phone frame is flanked by the live **ComAir Monitor** side panel: packet structure reference, 15 real-time Goertzel magnitude bars (5 standard tones + 10 Boost carrier tones), last TX / RX summary and rolling packet log.
 
 ### Language & accessibility
-- Full **Italiano / English** toggle in Settings (re-renders the current screen in place).
-- Persistent save in `localStorage` (`modernfurby.save.v1`): Furbucks, XP/level, needs, eggs, Furbling, city residents, log and audio settings. Needs decay slowly over real time (paused on splash/modals).
-- Keyboard: `Esc` closes modals / goes back; `A` / `S` / `D` play the three Singalong lanes; arrow keys scroll the naming wheels.
+- Explicit **`[IT][EN]` segmented switcher** on Splash (plus in Settings, which rebuilds the open dialog in place): `IT` always selects Italian and `EN` always selects English.
+- Persistent save in `localStorage` (`modernfurby.save.v1`, schema `version: 2` with automatic in-place v1→v2 migration): live Furbucks counter (flashes green on gain / red on spend), XP/level, needs, single-use egg inventory, all hatched Furblings + active pet selection, city residents, log and audio settings. Needs decay slowly over real time (background Furblings at half rate).
+- Keyboard: `Esc` closes modals / goes back; `←` / `→` switch between main Furby and Furblings on Home/Nursery (horizontal swipe on the room wall works too); `A` / `S` / `D` play the three Singalong lanes; arrow keys scroll the naming wheels.
 - Honors `prefers-reduced-motion`.
 
 ---

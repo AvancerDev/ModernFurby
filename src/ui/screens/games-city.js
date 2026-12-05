@@ -1,4 +1,4 @@
-import { getState, update, tr, addFurbucks, addXp, clampStat } from '../../state/store.js';
+import { getState, update, tr, addFurbucks, addXp, clampStat, getActivePet, addFurbling, adjustFurblingNeed, grantEggToken } from '../../state/store.js';
 import { session } from '../../comair/session.js';
 import { getNameById, getPersonalityById, getPatternById, FUR_PATTERNS } from '../../data/boom-data.js';
 import { EGG_UNLOCKS } from '../../data/commands.js';
@@ -23,15 +23,16 @@ import {
 const send = (cmd, opts) => session.send(cmd, opts).catch(() => {});
 
 function usingFurbling() {
-  return Boolean(getState().furbling);
+  return getActivePet().kind === 'furbling';
 }
 
 function rewardPlay(fb, xp, playGain = 25) {
   addFurbucks(fb);
   addXp(xp);
-  update((s) => {
-    if (s.furbling) s.furbling.needs.play = clampStat(s.furbling.needs.play + playGain);
-    else s.furby.needs.health = clampStat(s.furby.needs.health + Math.round(playGain / 4));
+  const active = getActivePet();
+  if (active.kind === 'furbling') adjustFurblingNeed('play', playGain, active.uid);
+  else update((s) => {
+    s.furby.needs.health = clampStat(s.furby.needs.health + Math.round(playGain / 4));
   });
 }
 
@@ -46,7 +47,7 @@ function companionAvatar(opts = {}) {
 export function renderGames(ctx) {
   const { root, navigate, back } = ctx;
   const onPause = () => openSettingsModal({ navigate, onReset: ctx.resetSave });
-  const who = usingFurbling() ? getNameById(getState().furbling.nameId) : getNameById(getState().furby.nameId);
+  const who = getNameById(getActivePet().pet.nameId);
 
   const gameCard = (emoji, titleIt, titleEn, descIt, descEn, route, params = null) =>
     el(
@@ -156,8 +157,9 @@ export function renderHideSeek(ctx) {
       send(805);
       rewardPlay(20, 12, 12);
       floatReward(field, '+20 F', leftPct + 6, topPct);
-      const foundFace = usingFurbling()
-        ? furbySvg({ patternId: getState().furbling.patternId, mood: 'love', size: 78, furbling: true })
+      const activePet = getActivePet();
+      const foundFace = activePet.kind === 'furbling'
+        ? furbySvg({ patternId: activePet.pet.patternId, mood: 'love', size: 78, furbling: true })
         : furbySvg({ patternId: getState().furby.patternId, mood: 'love', size: 78 });
       balloon.style.animation = 'none';
       balloon.style.width = '84px';
@@ -632,7 +634,7 @@ export function renderSingalong(ctx) {
     el(
       'section',
       { class: 'screen bg-purple-hound' },
-      topHud({ title: freestyle ? 'FREESTYLE JAM' : 'SINGALONG', tone: 'cyan', onBack: back, onPause }),
+      topHud({ title: freestyle ? 'FREESTYLE' : 'SINGALONG', tone: 'cyan', onBack: back, onPause }),
       el('div', { class: 'game-score-strip' }, scoreLabel, el('span', { text: freestyle ? 'JAM' : 'SONG 1' }), comboLabel),
       stageWrap,
     ),
@@ -670,27 +672,53 @@ function miniFurblingFace(patternId) {
 }
 
 function recallResident(index, navigate) {
-  if (getState().furbling) {
-    showToast(tr('La nursery è occupata! Spedisci prima il Furbling attuale in città.', 'The nursery is occupied! Send the current Furbling to the city first.'), 'error');
-    return;
-  }
   update((s) => {
     const [resident] = s.city.splice(index, 1);
     if (resident) {
       const { movedAt, ...rest } = resident;
       void movedAt;
-      s.furbling = { ...rest, named: true, needs: { play: 70, spa: 65, juice: 70 } };
+      addFurbling(s, { ...rest, named: true, needs: { play: 70, spa: 65, juice: 70 } });
     }
   });
   playSfx('success');
+  showToast(tr('Bentornato in Nursery! Usa le frecce ‹ › per passare da un Furby all’altro.', 'Welcome back to the Nursery! Use ‹ › arrows to switch between your Furbys.'), 'success', 3200);
   navigate('nursery');
+}
+
+function openRecallPicker(navigate) {
+  const residents = getState().city;
+  if (!residents.length) return;
+  const modal = showModal(
+    el(
+      'div',
+      {},
+      el('h2', { text: tr('RICHIAMA IN NURSERY', 'RECALL TO NURSERY') }),
+      el('p', { text: tr('Chi vuoi riportare a casa col dirigibile?', 'Who do you want to bring home on the zeppelin?') }),
+      el(
+        'div',
+        { style: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', maxHeight: '320px', overflowY: 'auto', padding: '4px' } },
+        residents.map((res, idx) =>
+          el('button', {
+            class: 'cmd-mini-btn',
+            onClick: () => {
+              modal.close();
+              recallResident(idx, navigate);
+            },
+          },
+          el('span', { html: miniFurblingFace(res.patternId), style: { display: 'inline-flex' } }),
+          el('b', { text: getNameById(res.nameId).upper })),
+        ),
+      ),
+      el('button', { class: 'btn-chunky tone-dark small', style: { marginTop: '10px' }, text: tr('CHIUDI', 'CLOSE'), onClick: () => modal.close() }),
+    ),
+  );
 }
 
 function openResidentModal(resident, index, navigate) {
   const name = getNameById(resident.nameId);
   const pattern = getPatternById(resident.patternId);
   const personality = getPersonalityById(resident.personalityId);
-  const canRecall = !getState().furbling;
+  const canRecall = true;
   const modal = showModal(
     el(
       'div',
@@ -754,9 +782,7 @@ function openCityGift(navigate) {
           if (!canClaim) return;
           update((d) => {
             d.cityGiftTier = tier + 1;
-            const locked = EGG_UNLOCKS.filter((e) => !d.eggs.unlocked.includes(e.id));
-            const pick = tier === 2 ? locked.find((e) => e.motif === 'crystal') || locked[0] : locked[0];
-            if (pick) d.eggs.unlocked.push(pick.id);
+            grantEggToken(d, { reason: 'city-gift', preferMotif: tier === 2 ? 'crystal' : null });
           });
           addFurbucks(nextGift.fb);
           playSfx('coin');
@@ -845,10 +871,8 @@ export function renderCity(ctx) {
             playSfx('pop');
             if (!s.city.length) {
               showToast(tr('Nessun abitante ancora! Fai schiudere un uovo, prenditi cura del Furbling e spediscilo qui con la scala mobile.', 'No residents yet! Hatch an egg, care for your Furbling and send them here via the escalator.'), 'info', 3600);
-            } else if (!getState().furbling) {
-              recallResident(s.city.length - 1, navigate);
             } else {
-              openResidentModal(s.city[s.city.length - 1], s.city.length - 1, navigate);
+              openRecallPicker(navigate);
             }
           },
           html: blimpSvg(175),

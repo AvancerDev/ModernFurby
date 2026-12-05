@@ -1,24 +1,14 @@
-import { getState, update, resetSave, tr } from '../../state/store.js';
+import { getState, update, resetSave, tr, getActiveFurbling, getFurblingById } from '../../state/store.js';
 import { session, onSessionEvent } from '../../comair/session.js';
 import { FIRST_SYLLABLES, SECOND_SYLLABLES, getNameById, getNameBySyllables, FURBY_NAMES } from '../../data/boom-data.js';
 import { logoSvg, furbySvg, starSvg, iconSvg } from '../art.js';
-import { screenTimeout, el, svgEl, playSfx, showModal, closeModal, showToast, backButton } from '../dom.js';
+import { screenTimeout, el, svgEl, playSfx, showModal, closeModal, showToast, backButton, langSwitcher } from '../dom.js';
 import { itemArtSvg } from '../item-art.js';
 
 export function renderSplash({ root, navigate }) {
   const s = getState();
 
-  const langToggle = el('button', {
-    class: 'icon-circle-btn',
-    'aria-label': 'Switch language / Cambia lingua',
-    text: s.lang === 'it' ? 'EN' : 'IT',
-    onClick: () => {
-      playSfx('tap');
-      update((d) => {
-        d.lang = d.lang === 'it' ? 'en' : 'it';
-      });
-    },
-  });
+  const langToggle = langSwitcher({ compact: true });
 
   const startPhysical = async () => {
     playSfx('tap');
@@ -368,12 +358,14 @@ function createSyllableWheel(items, initialIndex, onChange, addCleanup) {
 export function renderNaming({ root, navigate, back, params, addCleanup }) {
   const s = getState();
   const target = params?.target || 'furby';
-  const existingId = target === 'furbling' ? s.furbling?.nameId : s.furby.nameId;
+  const furblingUid = target === 'furbling' ? params?.uid || getActiveFurbling(s)?.uid || s.furblings[s.furblings.length - 1]?.uid : null;
+  const targetFurbling = target === 'furbling' ? getFurblingById(furblingUid, s) : null;
+  const existingId = target === 'furbling' ? targetFurbling?.nameId : s.furby.nameId;
   const initialName = getNameById(existingId && existingId > 0 ? existingId : 103);
   let firstIdx = Math.max(0, initialName.firstIdx);
   let secondIdx = Math.max(0, initialName.secondIdx);
 
-  const patternId = target === 'furbling' ? s.furbling?.patternId ?? s.furby.patternId : s.furby.patternId;
+  const patternId = target === 'furbling' ? targetFurbling?.patternId ?? s.furby.patternId : s.furby.patternId;
   const isFurbling = target === 'furbling';
 
   const meaningText = el('div', { class: 'plaque' });
@@ -402,9 +394,11 @@ export function renderNaming({ root, navigate, back, params, addCleanup }) {
     playSfx('success');
     if (target === 'furbling') {
       update((d) => {
-        if (d.furbling) {
-          d.furbling.nameId = name.id;
-          d.furbling.named = true;
+        const baby = getFurblingById(furblingUid, d);
+        if (baby) {
+          baby.nameId = name.id;
+          baby.named = true;
+          d.activeFurblingUid = baby.uid;
         }
       });
       params?.onDone?.(name.id);

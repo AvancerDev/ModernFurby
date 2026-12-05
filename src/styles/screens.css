@@ -1734,3 +1734,124 @@
   pointer-events: none;
 }
 .furball-ball { margin-top: 50px; z-index: 3; }
+
+/* =====================================================================
+ * Fix pass: level-up single-use eggs, free food chip, Juice Bar layout
+ * ===================================================================== */
+.food-code-chip.is-free {
+  background: var(--lime);
+  color: var(--ink);
+}
+
+/* Egg collection: level progress + owned ×N / USED / LOCKED states */
+.egg-level-banner {
+  margin: 8px 12px 0;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: rgba(9, 4, 18, 0.72);
+  border: 2px solid rgba(253, 224, 71, 0.6);
+}
+.egg-level-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.egg-level-top b { font-family: var(--font-display); font-size: 21px; color: var(--yellow); line-height: 1; }
+.egg-level-track {
+  height: 8px;
+  margin: 4px 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.egg-level-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--cyan), var(--lime));
+  transition: width 0.35s ease;
+}
+.egg-level-banner small { display: block; font-size: 10.5px; line-height: 1.2; opacity: 0.88; font-weight: 700; }
+
+.egg-card { position: relative; overflow: hidden; transition: transform 0.14s ease, border-color 0.14s ease; }
+.egg-card:active { transform: scale(0.95); }
+.egg-card.owned { border-color: var(--lime); background: rgba(163, 230, 53, 0.14); box-shadow: 0 0 10px rgba(163, 230, 53, 0.25); }
+.egg-card.used { opacity: 0.6; }
+.egg-card.used .egg-svg { filter: saturate(0.35) brightness(0.8); }
+.egg-card.incubating { border-color: var(--cyan); }
+.egg-state-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 22px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.3;
+  background: rgba(9, 4, 18, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  color: #e9d5ff;
+}
+.egg-state-badge.has-count {
+  background: var(--lime);
+  color: var(--ink);
+  border-color: var(--ink);
+  font-size: 11px;
+}
+
+/* Juice Bar: avoid overlap between left ingredient slots and centered hint */
+.juice-stage .personality-chip {
+  left: 64px;
+  right: 8px;
+  transform: none;
+  white-space: normal;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  padding: 4px 8px;
+}
+.juice-total-chip {
+  position: absolute;
+  left: 12px;
+  bottom: 56px;
+  z-index: 7;
+  padding: 3px 9px;
+  border-radius: 10px;
+  background: var(--yellow);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.juice-total-chip.is-free { background: var(--lime); }
+.juice-total-chip.is-hidden { display: none; }
+
+/* Allow horizontal pet-carousel swipes on the room wall without browser scroll cancel */
+.home-room-wall { touch-action: pan-y; }
+
+/* Keep avatar speech bubble clear of the top HUD name chevron, and leave room
+   between the escalator overhang and the pet-switcher strip. */
+.home-avatar-zone .speech-bubble {
+  bottom: 70%;
+  left: 38%;
+  max-width: 196px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.home-avatar-zone .speech-bubble .furbish-line { font-size: 18px; }
+.pet-switcher-strip { margin-top: 16px; }
+.xp-bar { border-color: rgba(253, 224, 71, 0.65); }
+
+/* Final Home/Nursery bubble placement: fully below the top HUD chevron */
+.home-avatar-zone .speech-bubble {
+  bottom: 44%;
+  left: 60%;
+  max-width: 188px;
+}
+.home-avatar-zone .speech-bubble::after { left: 22%; }
