@@ -9,11 +9,30 @@ No frameworks, no runtime dependencies, no external image/audio downloads: every
 ## Quick start
 
 Note: Make sure you have git,npm and nodejs installed:
-Debian/Ubuntu and derivatives: ```sudo apt install git``` & ```sudo apt install nodejs npm```
-Arch Linux: ```sudo pacman -S git``` & ```sudo pacman -S nodejs npm```
-Fedora: ```sudo dnf install git``` & ```sudo dnf install nodejs```
-Windows (10/11+): ```winget install --id Git.Git -e --source winget``` & ```winget install -e --id OpenJS.NodeJS.LTS```
-Android: install Termux-app,then ```pkg install git``` & ```pkg install nodejs```
+Debian/Ubuntu and derivatives: ```sudo apt install git``` && ```sudo apt install nodejs npm```
+Arch Linux: ```sudo pacman -S git``` && ```sudo pacman -S nodejs npm```
+Fedora: ```sudo dnf install git``` && ```sudo dnf install nodejs```
+Windows (10/11+): ```winget install --id Git.Git -e --source winget``` && ```winget install -e --id OpenJS.NodeJS.LTS```
+Android: install Termux-app,then ```pkg install git``` && ```pkg install nodejs```
+
+```bash
+#onLinux
+git clone https://github.com/AvancerDev/ModernFurby/
+cd ~/ModernFurby
+```
+
+```bash
+#onWindowsPowerShell
+git clone https://github.com/AvancerDev/ModernFurby/
+cd ~/ModernFurby
+```
+
+```bash
+#onWindowsCMD
+git clone https://github.com/AvancerDev/ModernFurby/
+cd %USERPROFILE%\ModernFurby
+```
+
 
 ```bash
 npm install
