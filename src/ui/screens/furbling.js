@@ -1,0 +1,862 @@
+import { getState, update, subscribe, tr, addFurbucks, addXp, clampStat } from '../../state/store.js';
+import { session } from '../../comair/session.js';
+import { getNameById, getPersonalityById, FURBY_NAMES, FUR_PATTERNS } from '../../data/boom-data.js';
+import { EGG_UNLOCKS, PANTRY_ITEMS, foodCommand } from '../../data/commands.js';
+import { eggSvg, escalatorSvg, spaCouchSvg } from '../art.js';
+import { screenTimeout } from '../dom.js';
+import { itemArtSvg, personalityArt } from '../item-art.js';
+import {
+  el,
+  svgEl,
+  playSfx,
+  topHud,
+  needTube,
+  dockBar,
+  showModal,
+  showToast,
+  floatReward,
+  openSettingsModal,
+  createFurbyAvatar,
+} from '../dom.js';
+
+const send = (cmd, opts) => session.send(cmd, opts).catch(() => {});
+
+function eggPrice(egg) {
+  if (egg.golden) return 1000;
+  if (egg.motif === 'crystal' || egg.motif === 'rainbow') return 500;
+  return 100;
+}
+
+function adjustFurblingNeed(need, delta) {
+  update((s) => {
+    if (s.furbling) s.furbling.needs[need] = clampStat(s.furbling.needs[need] + delta);
+  });
+}
+
+/**
+ * Moves the active Furbling to Furby City. Free (with bonus) if happy,
+ * otherwise costs 50 Furbucks, matching the original app flow.
+ */
+export function sendFurblingToCity(onDone) {
+  const s = getState();
+  if (!s.furbling) {
+    showToast(tr('Non c’è nessun Furbling nella nursery! Fai schiudere un uovo.', 'No Furbling in the nursery! Hatch an egg first.'), 'info');
+    return false;
+  }
+  const avg = (s.furbling.needs.play + s.furbling.needs.spa + s.furbling.needs.juice) / 3;
+  const cost = avg >= 60 ? 0 : 50;
+  const name = getNameById(s.furbling.nameId);
+
+  const doMove = () => {
+    update((d) => {
+      if (cost > 0) d.furbucks = Math.max(0, d.furbucks - cost);
+      d.city.push({ ...d.furbling, movedAt: Date.now() });
+      d.furbling = null;
+      // Every 4 city residents unlocks a new egg as a gift!
+      if (d.city.length % 4 === 0) {
+        const locked = EGG_UNLOCKS.find((e) => !d.eggs.unlocked.includes(e.id));
+        if (locked) {
+          d.eggs.unlocked.push(locked.id);
+          setTimeout(() => showToast(tr(`Regalo della città: uovo ${locked.it} sbloccato!`, `City gift: ${locked.en} egg unlocked!`), 'furbucks', 3500), 600);
+        }
+      }
+    });
+    if (cost === 0) {
+      addFurbucks(40);
+      addXp(30);
+    }
+    playSfx('success');
+    modal.close();
+    onDone?.();
+    return true;
+  };
+
+  const modal = showModal(
+    el(
+      'div',
+      {},
+      el('h2', { text: tr('FURBY CITY!', 'FURBY CITY!') }),
+      el('p', {
+        text:
+          cost === 0
+            ? tr(`${name.furbish} è felicissimo e pronto a trasferirsi in città! Ti lascia 40 Furbucks in regalo.`, `${name.furbish} is super happy and ready to move to the city! Leaves you a 40 Furbucks gift.`)
+            : tr(`${name.furbish} vuole andare in città, ma ha bisogno di più coccole (media 60%). Puoi spedirlo subito per 50 Furbucks oppure prendertene cura.`, `${name.furbish} wants to move, but needs more care (60% average). Send now for 50 Furbucks or keep caring for them.`),
+      }),
+      el(
+        'div',
+        { style: { display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' } },
+        el('button', {
+          class: `btn-chunky small ${cost === 0 ? 'tone-lime' : ''}`,
+          disabled: cost > getState().furbucks,
+          text: cost === 0 ? tr('PARTI GRATIS!', 'SEND FOR FREE!') : tr('PAGA 50 F E SPEDISCI', 'PAY 50 F & SEND'),
+          onClick: doMove,
+        }),
+        el('button', { class: 'btn-chunky tone-dark small', text: tr('RESTA QUI', 'STAY HERE'), onClick: () => modal.close() }),
+      ),
+    ),
+  );
+  return false;
+}
+
+function ensureNurserySpace(next) {
+  const s = getState();
+  if (!s.furbling) {
+    next();
+    return;
+  }
+  sendFurblingToCity(() => next());
+}
+
+/* =====================================================================
+ * EGGS COLLECTION
+ * ===================================================================== */
+export function renderEggs(ctx) {
+  const { root, navigate, back, addCleanup } = ctx;
+  const s = getState();
+  let selectedId = s.eggs.incubating?.eggId || s.eggs.unlocked[0] || EGG_UNLOCKS[0].id;
+  const onPause = () => openSettingsModal({ navigate, onReset: ctx.resetSave });
+
+  const detailSlot = el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', width: '100%', justifyContent: 'space-between' } });
+
+  function renderDetail() {
+    const st = getState();
+    const egg = EGG_UNLOCKS.find((e) => e.id === selectedId) || EGG_UNLOCKS[0];
+    const unlocked = st.eggs.unlocked.includes(egg.id);
+    const isIncubating = st.eggs.incubating?.eggId === egg.id;
+    const price = eggPrice(egg);
+
+    let actionBtn;
+    if (isIncubating) {
+      actionBtn = el('button', {
+        class: 'btn-chunky tone-lime small',
+        text: tr('VAI ALLA COVA', 'GO TO NEST'),
+        onClick: () => {
+          playSfx('tap');
+          navigate('incubator');
+        },
+      });
+    } else if (unlocked) {
+      actionBtn = el('button', {
+        class: 'btn-chunky tone-lime small',
+        disabled: Boolean(st.eggs.incubating),
+        text: tr('METTI IN INCUBATRICE', 'START HATCHING'),
+        onClick: () => {
+          playSfx('pop');
+          ensureNurserySpace(() => {
+            update((d) => {
+              d.eggs.incubating = { eggId: egg.id, progress: 0, lastTick: Date.now() };
+            });
+            send(228, { animate: false });
+            setTimeout(() => send(351, { animate: false }), 1600);
+            setTimeout(() => send(365, { animate: false }), 3200);
+            navigate('incubator');
+          });
+        },
+      });
+    } else {
+      actionBtn = el('button', {
+        class: 'btn-chunky small',
+        disabled: st.furbucks < price,
+        text: tr(`COMPRA · F${price}`, `BUY · F${price}`),
+        onClick: () => {
+          if (getState().furbucks < price) return;
+          playSfx('coin');
+          addFurbucks(-price);
+          update((d) => {
+            d.eggs.unlocked.push(egg.id);
+          });
+          showToast(tr(`Uovo ${egg.it} sbloccato!`, `${egg.en} egg unlocked!`), 'success');
+          navigate('eggs');
+        },
+      });
+    }
+
+    detailSlot.replaceChildren(
+      el(
+        'div',
+        { style: { textAlign: 'left', minWidth: 0 } },
+        el('div', { style: { fontFamily: 'var(--font-display)', fontSize: '24px', lineHeight: '1', color: 'var(--yellow)' }, text: tr(egg) }),
+        el('div', { style: { fontSize: '11px', opacity: 0.85 }, text: unlocked ? tr('Sbloccato ✓', 'Unlocked ✓') : `ComAir #${egg.command} · o F${price}` }),
+      ),
+      actionBtn,
+    );
+  }
+
+  const grid = el(
+    'div',
+    { class: 'egg-grid' },
+    EGG_UNLOCKS.map((egg) => {
+      const unlocked = s.eggs.unlocked.includes(egg.id);
+      const card = el(
+        'button',
+        {
+          class: `egg-card ${unlocked ? '' : 'locked'} ${egg.id === selectedId ? 'selected' : ''}`,
+          onClick: () => {
+            playSfx('tap');
+            selectedId = egg.id;
+            grid.querySelectorAll('.egg-card').forEach((c) => c.classList.remove('selected'));
+            card.classList.add('selected');
+            renderDetail();
+          },
+        },
+        svgEl(eggSvg({ colors: egg.colors, motif: egg.motif, size: 56, golden: Boolean(egg.golden) })),
+        el('small', { text: unlocked ? tr(egg) : `#${egg.command}` }),
+      );
+      return card;
+    }),
+  );
+
+  const incubatingBanner = s.eggs.incubating
+    ? el('button', {
+        class: 'btn-chunky tone-cyan small',
+        style: { margin: '8px auto 0' },
+        text: tr('UN UOVO STA PER SCHIUDERSI!', 'AN EGG IS INCUBATING!'),
+        onClick: () => navigate('incubator'),
+      })
+    : null;
+
+  root.replaceChildren(
+    el(
+      'section',
+      { class: 'screen screen-pantry' },
+      topHud({ title: tr('UOVA FURBLING', 'FURBLING EGGS'), tone: 'pink', onBack: back, onPause }),
+      incubatingBanner,
+      grid,
+      el('div', { class: 'room-bottom-bar' }, detailSlot),
+      dockBar({ active: 'eggs', navigate, onPause }),
+    ),
+  );
+  addCleanup(() => {});
+  renderDetail();
+}
+
+/* =====================================================================
+ * INCUBATOR — rub the egg to hatch, cracks, personality inheritance
+ * ===================================================================== */
+export function renderIncubator(ctx) {
+  const { root, navigate, back, addCleanup } = ctx;
+  const inc = getState().eggs.incubating;
+  if (!inc) {
+    navigate('eggs');
+    return;
+  }
+  const egg = EGG_UNLOCKS.find((e) => e.id === inc.eggId) || EGG_UNLOCKS[0];
+  let progress = inc.progress || 0;
+  let rubbing = false;
+  let lastRubAt = 0;
+  let lastHelpBand = Math.floor(progress / 20);
+  let hatching = false;
+
+  const onPause = () => openSettingsModal({ navigate, onReset: ctx.resetSave });
+  const parentAvatar = createFurbyAvatar({ size: 115 });
+  addCleanup(() => parentAvatar.destroy());
+
+  const eggSlot = el('div', {});
+  const progressFill = el('i', { style: { width: `${progress}%` } });
+  const statusLine = el('div', { style: { fontWeight: 800, fontSize: '13px', textAlign: 'center' } });
+
+  function paintEgg() {
+    eggSlot.replaceChildren(svgEl(eggSvg({ colors: egg.colors, motif: egg.motif, size: 160, crack: Math.min(4, Math.floor(progress / 22)), golden: Boolean(egg.golden) })));
+    statusLine.textContent = hatching
+      ? tr('STA SCHIUDENDO!', 'HATCHING!')
+      : tr(`Calore dell’uovo: ${Math.round(progress)}% — accarezzalo!`, `Egg warmth: ${Math.round(progress)}% — rub it!`);
+  }
+
+  const touchWrap = el('div', { class: 'incubator-egg-touch' }, eggSlot);
+
+  function addWarmth(amount) {
+    if (hatching || progress >= 100) return;
+    progress = Math.min(100, progress + amount);
+    progressFill.style.width = `${progress}%`;
+    const band = Math.floor(progress / 20);
+    update((d) => {
+      if (d.eggs.incubating) {
+        d.eggs.incubating.progress = progress;
+        d.eggs.incubating.lastTick = Date.now();
+      }
+    });
+    if (band > lastHelpBand) {
+      lastHelpBand = band;
+      send(366);
+      parentAvatar.setMood('happy', 1800);
+      paintEgg();
+    }
+    statusLine.textContent = tr(`Calore dell’uovo: ${Math.round(progress)}% — accarezzalo!`, `Egg warmth: ${Math.round(progress)}% — rub it!`);
+    if (progress >= 100) hatch();
+  }
+
+  touchWrap.addEventListener('pointerdown', (ev) => {
+    rubbing = true;
+    touchWrap.classList.add('rubbing');
+    touchWrap.setPointerCapture(ev.pointerId);
+    addWarmth(1.5);
+    lastRubAt = performance.now();
+    void ev;
+  });
+  touchWrap.addEventListener('pointermove', (ev) => {
+    if (!rubbing) return;
+    ev.preventDefault();
+    const now = performance.now();
+    if (now - lastRubAt < 110) return;
+    lastRubAt = now;
+    playSfx('tap');
+    addWarmth(2.0);
+  });
+  const stopRub = () => {
+    rubbing = false;
+    touchWrap.classList.remove('rubbing');
+  };
+  touchWrap.addEventListener('pointerup', stopRub);
+  touchWrap.addEventListener('pointercancel', stopRub);
+
+  function hatch() {
+    if (hatching) return;
+    hatching = true;
+    playSfx('hatch');
+    paintEgg();
+    touchWrap.classList.add('hatch-pop');
+    send(819);
+
+    const parent = getState().furby;
+    const validNames = FURBY_NAMES.filter((n) => n.selectable);
+    const randomName = validNames[Math.floor(Math.random() * validNames.length)].id;
+    const patternId = egg.patternId || (egg.golden ? 24 : parent.patternId);
+
+    screenTimeout(addCleanup, () => {
+      update((d) => {
+        d.eggs.incubating = null;
+        d.furbling = {
+          nameId: randomName,
+          patternId,
+          personalityId: parent.personalityId,
+          named: false,
+          needs: { play: 65, spa: 60, juice: 65 },
+          hatchedAt: Date.now(),
+        };
+      });
+      addXp(50);
+      navigate('naming', { target: 'furbling' });
+    }, 750);
+  }
+
+  // Gentle passive warmth while the physical/virtual Furby sits on the egg.
+  const sitTimer = setInterval(() => {
+    if (!rubbing && !hatching) addWarmth(0.25);
+  }, 1000);
+  addCleanup(() => clearInterval(sitTimer));
+
+  root.replaceChildren(
+    el(
+      'section',
+      { class: 'screen screen-pantry' },
+      topHud({ title: tr('INCUBATRICE', 'EGG NEST'), tone: 'orange', onBack: back, onPause }),
+      el(
+        'div',
+        { class: 'room-body' },
+        el(
+          'div',
+          { class: 'incubator-stage' },
+          el('div', { style: { fontFamily: 'var(--font-display)', fontSize: '30px', color: 'var(--yellow)', textShadow: '2px 2px 0 var(--ink)' }, text: tr(egg) }),
+          touchWrap,
+          el('div', { class: 'nest-cushion' }),
+          el('div', { class: 'horizontal-progress' }, progressFill),
+          statusLine,
+          el('div', { style: { position: 'absolute', right: '4px', bottom: '12px' } }, parentAvatar.node),
+        ),
+      ),
+    ),
+  );
+  paintEgg();
+}
+
+/* =====================================================================
+ * FURBLING NURSERY — 3 neon tubes, donut hat, escalator & spa couch
+ * ===================================================================== */
+export function renderNursery(ctx) {
+  const { root, navigate, addCleanup } = ctx;
+  const s = getState();
+  if (!s.furbling) {
+    root.replaceChildren(
+      el(
+        'section',
+        { class: 'screen screen-home', style: { alignItems: 'center', justifyContent: 'center', gap: '16px', padding: '24px', textAlign: 'center' } },
+        svgEl(eggSvg({ size: 120, motif: 'triangles', colors: ['#111827', '#22d3ee', '#f472b6'] })),
+        el('h2', { style: { fontFamily: 'var(--font-display)', fontSize: '38px', margin: 0, color: 'var(--yellow)' }, text: tr('LA NURSERY È VUOTA', 'THE NURSERY IS EMPTY') }),
+        el('p', { text: tr('Fai schiudere un uovo oppure richiama un abitante da Furby City col dirigibile!', 'Hatch an egg or call a resident back from Furby City with the zeppelin!') }),
+        el('button', { class: 'btn-chunky tone-pink', text: tr('SCEGLI UN UOVO', 'PICK AN EGG'), onClick: () => navigate('eggs') }),
+        el('button', { class: 'btn-chunky tone-cyan small', text: tr('VAI A FURBY CITY', 'GO TO FURBY CITY'), onClick: () => navigate('city') }),
+        el('button', { class: 'btn-chunky tone-dark small', text: tr('TORNA DA FURBY', 'BACK TO FURBY'), onClick: () => navigate('home') }),
+      ),
+    );
+    return;
+  }
+
+  const f = s.furbling;
+  const name = getNameById(f.nameId);
+  const avg = (f.needs.play + f.needs.spa + f.needs.juice) / 3;
+  const onPause = () => openSettingsModal({ navigate, onReset: ctx.resetSave });
+
+  let lastTap = 0;
+  const avatar = createFurbyAvatar({
+    size: 165,
+    furbling: true,
+    hat: avg >= 45 ? 'donut' : null,
+    onInteract: () => {
+      const now = performance.now();
+      if (now - lastTap < 320) {
+        avatar.setMood('dizzy', 1600);
+        send(775);
+      } else {
+        playSfx('pop');
+        avatar.setMood('love', 1800);
+        send(821);
+        adjustFurblingNeed('play', 4);
+      }
+      lastTap = now;
+    },
+  });
+  addCleanup(() => avatar.destroy());
+
+  const tubes = [
+    needTube({ id: 'play', value: f.needs.play, color: '#ff9f1c', icon: 'play', label: tr('Minigiochi', 'Play'), onClick: () => navigate('games') }),
+    needTube({ id: 'spa', value: f.needs.spa, color: '#fde047', icon: 'soap', label: 'Spa', onClick: () => navigate('spa') }),
+    needTube({ id: 'juice', value: f.needs.juice, color: '#84ff00', icon: 'juice', label: 'Juice Bar', onClick: () => navigate('juice') }),
+  ];
+
+  const unsub = subscribe((st) => {
+    if (!st.furbling) return;
+    tubes[0].updateValue(st.furbling.needs.play);
+    tubes[1].updateValue(st.furbling.needs.spa);
+    tubes[2].updateValue(st.furbling.needs.juice);
+  });
+  addCleanup(unsub);
+
+  const personality = getPersonalityById(f.personalityId);
+
+  root.replaceChildren(
+    el(
+      'section',
+      { class: 'screen screen-home' },
+      el(
+        'div',
+        { class: 'top-hud home-top-overlay' },
+        el('button', { class: 'icon-btn-pause', style: { background: 'rgba(255,255,255,.75)' }, 'aria-label': tr('Pausa', 'Pause'), onClick: onPause }, el('span'), el('span')),
+        el(
+          'div',
+          { class: 'chevron-wrap tone-cyan right-flat' },
+          el('div', { class: 'chevron-outer' }, el('div', { class: 'chevron-inner' },
+            el('span', { html: personalityArt(personality.id, 26), style: { display: 'inline-flex' } }),
+            el('div', { style: { minWidth: 0, lineHeight: '1' } },
+              el('div', { class: 'chevron-title', text: name.upper }),
+              el('div', { class: 'chevron-sub', text: tr(name) })))),
+        ),
+      ),
+      el(
+        'div',
+        { class: 'home-room-wall' },
+        el('div', { class: 'home-avatar-zone', style: { width: '168px', height: '168px' } }, avatar.node),
+        el('button', {
+          class: 'escalator-btn',
+          style: { position: 'absolute', right: '48px', bottom: '-18px', width: '185px' },
+          'aria-label': tr('Scala mobile per Furby City', 'Escalator to Furby City'),
+          onClick: () => {
+            playSfx('tap');
+            sendFurblingToCity(() => navigate('city'));
+          },
+          html: escalatorSvg(180),
+        }),
+        el('button', {
+          class: 'escalator-btn',
+          style: { position: 'absolute', right: '-2px', bottom: '70px', width: '82px' },
+          'aria-label': 'Spa',
+          onClick: () => {
+            playSfx('tap');
+            navigate('spa');
+          },
+          html: spaCouchSvg(82),
+        }),
+      ),
+      el(
+        'div',
+        { class: 'xp-bar-wrap', style: { justifyContent: 'space-between' } },
+        el('button', { class: 'btn-chunky tone-dark small', text: `← ${getNameById(getState().furby.nameId).upper}`, onClick: () => navigate('home') }),
+        el('button', { class: 'btn-chunky tone-cyan small', text: tr('GUARDA LA CITTÀ', 'VIEW CITY'), onClick: () => navigate('city') }),
+      ),
+      el('div', { class: 'home-needs', style: { paddingLeft: '22px', paddingRight: '22px' } }, tubes),
+      dockBar({ active: 'nursery', navigate, onPause }),
+    ),
+  );
+}
+
+/* =====================================================================
+ * JUICE BAR — faithful to original screenshot (teal houndstooth + blender)
+ * ===================================================================== */
+function blenderSvg({ liquidColor = '#67e8f9', fillRatio = 0, blending = false }) {
+  const liquidTop = 222 - fillRatio * 125;
+  return `<svg viewBox="0 0 210 350" width="210" height="350" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <clipPath id="jar-clip"><path d="M76 70 L40 88 L74 108 L80 228 L166 228 L156 68Z"/></clipPath>
+      <linearGradient id="base-gold" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#d97706"/><stop offset="30%" stop-color="#fbbf24"/>
+        <stop offset="60%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fde047"/>
+      </linearGradient>
+      <linearGradient id="glass-shine" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#e0f2fe" stop-opacity=".55"/><stop offset="30%" stop-color="#ffffff" stop-opacity=".15"/>
+        <stop offset="80%" stop-color="#ffffff" stop-opacity=".28"/><stop offset="100%" stop-color="#94a3b8" stop-opacity=".45"/>
+      </linearGradient>
+    </defs>
+    <!-- Handle -->
+    <path d="M160 118 H192 C200 118 200 130 192 130 H165 M168 184 H192 C200 184 200 196 192 196 H170" fill="none" stroke="#120a24" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M160 118 H192 C200 118 200 130 192 130 H165 M168 184 H192 C200 184 200 196 192 196 H170" fill="none" stroke="#e2e8f0" stroke-width="7" stroke-linejoin="round"/>
+    <g class="blender-jar-group">
+      <!-- Liquid inside clipped jar -->
+      <g clip-path="url(#jar-clip)">
+        <rect class="blender-liquid" x="30" y="${liquidTop}" width="150" height="${240 - liquidTop}" fill="${liquidColor}" opacity=".82"/>
+        ${fillRatio > 0 ? `<ellipse cx="120" cy="${liquidTop}" rx="62" ry="${blending ? 12 : 5}" fill="#ffffff" opacity=".35"/>` : ''}
+        ${blending ? `<path d="M60 ${liquidTop + 30} Q120 ${liquidTop - 10} 180 ${liquidTop + 30} Q120 ${liquidTop + 70} 60 ${liquidTop + 30}" fill="#ffffff" opacity=".25"/>` : ''}
+      </g>
+      <!-- Jar glass -->
+      <path d="M76 64 L32 84 L70 106 L78 234 L170 234 L160 62Z" fill="url(#glass-shine)" stroke="#120a24" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M84 104 L89 212" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+      <!-- Grey tilted lid -->
+      <g transform="rotate(18 116 52)">
+        <path d="M78 50 C78 12 150 12 152 50 L158 66 H72Z" fill="#57534e" stroke="#120a24" stroke-width="4"/>
+        <ellipse cx="115" cy="66" rx="46" ry="11" fill="#78716c" stroke="#f59e0b" stroke-width="4"/>
+      </g>
+    </g>
+    <!-- Collar -->
+    <path d="M72 232 H174 L178 248 H68Z" fill="#44403c" stroke="#120a24" stroke-width="4"/>
+    <!-- Yellow trapezoid base -->
+    <path d="M68 246 L54 336 Q52 346 66 346 H194 Q206 346 202 336 L178 246Z" fill="url(#base-gold)" stroke="#120a24" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M84 256 L74 332 M162 256 L182 334" stroke="#fde047" stroke-width="5" opacity=".45" stroke-linecap="round"/>
+    <!-- Spiral button -->
+    <circle cx="130" cy="294" r="33" fill="#0f172a" stroke="#120a24" stroke-width="3"/>
+    <circle cx="130" cy="294" r="28" fill="#22d3ee" stroke="#a5f3fc" stroke-width="3"/>
+    <path d="M130 294 m0 -2 a3 3 0 1 1 -3 3 a6 6 0 1 1 6 -6 a10 10 0 1 1 -10 10 a14 14 0 1 1 14 -14 a18 18 0 1 1 -18 18 a21 21 0 1 1 21 -21"
+      fill="none" stroke="#fde047" stroke-width="4" stroke-linecap="round" style="transform-origin: 130px 294px; ${blending ? 'animation: radar-spin .5s linear infinite;' : ''}"/>
+  </svg>`;
+}
+
+const JUICE_META = {
+  cake: { juicePrice: 80, color: '#c084fc' },
+  banana: { juicePrice: 20, color: '#fde047' },
+  strawberry: { juicePrice: 15, color: '#f43f5e' },
+  icecream: { juicePrice: 25, color: '#bae6fd' },
+  cookie: { juicePrice: 20, color: '#7c2d12' },
+  lemon: { juicePrice: 10, color: '#fef08a' },
+  minttea: { juicePrice: 15, color: '#34d399' },
+  chili: { juicePrice: 15, color: '#ef4444' },
+  candy: { juicePrice: 10, color: '#f9a8d4' },
+  wasabi: { juicePrice: 15, color: '#84cc16' },
+};
+const JUICE_ITEMS = ['cake', 'banana', 'strawberry', 'icecream', 'cookie', 'lemon', 'minttea', 'chili', 'candy', 'wasabi']
+  .map((id) => PANTRY_ITEMS.find((p) => p.id === id))
+  .filter(Boolean)
+  .map((item) => ({ ...item, ...JUICE_META[item.id] }));
+
+export function renderJuice(ctx) {
+  const { root, navigate, back, addCleanup } = ctx;
+  if (!getState().furbling) {
+    navigate('nursery');
+    return;
+  }
+  let ingredients = [];
+  let busy = false;
+  const onPause = () => openSettingsModal({ navigate, onReset: ctx.resetSave });
+
+  const avatar = createFurbyAvatar({ size: 185, furbling: true });
+  addCleanup(() => avatar.destroy());
+
+  const blenderWrap = el('div', { class: 'blender-wrap', role: 'button', tabIndex: '0', 'aria-label': tr('Frulla!', 'Blend!') });
+  const slotsHud = el('div', { class: 'juice-slots-hud' });
+  const hint = el('div', { class: 'personality-chip', style: { position: 'absolute', top: '8px', left: '50%', transform: 'translateX(-50%)', zIndex: 6, whiteSpace: 'nowrap' } });
+
+  function mixColor() {
+    if (!ingredients.length) return '#67e8f9';
+    const rgb = [0, 0, 0];
+    for (const ing of ingredients) {
+      const hex = ing.color.replace('#', '');
+      rgb[0] += parseInt(hex.slice(0, 2), 16);
+      rgb[1] += parseInt(hex.slice(2, 4), 16);
+      rgb[2] += parseInt(hex.slice(4, 6), 16);
+    }
+    return `rgb(${rgb.map((v) => Math.round(v / ingredients.length)).join(',')})`;
+  }
+
+  function paintBlender(blending = false) {
+    blenderWrap.innerHTML = blenderSvg({ liquidColor: mixColor(), fillRatio: ingredients.length / 3.4 + (blending ? 0.1 : 0), blending });
+    blenderWrap.classList.toggle('blending', blending);
+    slotsHud.replaceChildren(
+      ...ingredients.map((ing) => el('div', { class: 'juice-slot', html: itemArtSvg(ing.id, 34), title: tr(ing) })),
+    );
+    hint.textContent = busy
+      ? tr('Frullando…', 'Blending…')
+      : ingredients.length === 0
+        ? tr('Scegli 1–3 ingredienti!', 'Pick 1–3 ingredients!')
+        : tr('Tocca la spirale per frullare!', 'Tap the spiral to blend!');
+  }
+
+  function addIngredient(item) {
+    if (busy) return;
+    if (ingredients.length >= 3) {
+      showToast(tr('Il frullatore è pieno! Frulla o svuota.', 'The blender is full! Blend or empty it.'), 'info');
+      return;
+    }
+    if (getState().furbucks < item.juicePrice) {
+      playSfx('error');
+      showToast(tr(`Servono ${item.juicePrice} Furbucks!`, `You need ${item.juicePrice} Furbucks!`), 'error');
+      return;
+    }
+    addFurbucks(-item.juicePrice);
+    playSfx('pop');
+    ingredients.push(item);
+    paintBlender();
+  }
+
+  async function blend() {
+    if (busy) return;
+    if (!ingredients.length) {
+      showToast(tr('Metti prima qualche ingrediente nella caraffa!', 'Add some ingredients to the jar first!'), 'info');
+      return;
+    }
+    busy = true;
+    paintBlender(true);
+    playSfx('blend');
+    await new Promise((r) => setTimeout(r, 1300));
+    paintBlender(false);
+
+    const personality = getPersonalityById(getState().furbling?.personalityId ?? 0);
+    let score = 0;
+    let dominantFlavor = 'sweet';
+    for (const ing of ingredients) {
+      if (personality.foodLikes.some((f) => ing.en.toLowerCase().includes(f.toLowerCase()))) score += 2;
+      if (personality.foodDislikes.some((f) => ing.en.toLowerCase().includes(f.toLowerCase()))) score -= 3;
+      if (['sweet', 'like', 'cold'].includes(ing.flavor)) score += 1;
+      if (['spicy', 'sour'].includes(ing.flavor)) score -= 0.5;
+      if (['dislike', 'spitting', 'vomit'].includes(ing.flavor)) score -= 3;
+      dominantFlavor = ing.flavor;
+    }
+
+    playSfx('chomp');
+    const cmd = foodCommand(score >= 1 ? 'like' : 'dislike', 'glug');
+    send(cmd);
+
+    if (score >= 2) {
+      avatar.setMood('love', 2600);
+      avatar.say('Doo-ay!', tr('Buonissimo! Lo adoro!', 'Delicious! Love it!'));
+      adjustFurblingNeed('juice', 30);
+      send(822);
+      addXp(8);
+    } else if (score >= 0) {
+      avatar.setMood('happy', 2400);
+      avatar.say('Ee-tay!', tr('Niente male! Glug glug!', 'Pretty good! Glug glug!'));
+      adjustFurblingNeed('juice', 20);
+      send(821);
+      addXp(4);
+    } else {
+      avatar.setMood('angry', 2400);
+      avatar.say('Boo!', tr('Bleah! Troppo strano!', 'Yuck! Too weird!'));
+      adjustFurblingNeed('juice', 8);
+      send(774);
+    }
+
+    if (getState().furbling?.needs.juice >= 100) {
+      addFurbucks(25);
+      floatReward(screenEl, '+25 F!', 50, 45);
+      playSfx('coin');
+    }
+
+    screenTimeout(addCleanup, () => {
+      ingredients = [];
+      busy = false;
+      paintBlender();
+    }, 900);
+    void dominantFlavor;
+  }
+
+  blenderWrap.addEventListener('click', blend);
+  blenderWrap.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      blend();
+    }
+  });
+
+  const screenEl = el(
+    'section',
+    { class: 'screen bg-teal-hound' },
+    topHud({ title: 'JUICE BAR', tone: 'orange', onBack: back, onPause }),
+    el(
+      'div',
+      { class: 'slanted-shelf-wrap', style: { marginTop: '2px' } },
+      el(
+        'div',
+        { class: 'slanted-shelf' },
+        JUICE_ITEMS.map((item) =>
+          el(
+            'button',
+            { class: 'shelf-item', title: tr(item), onClick: () => addIngredient(item) },
+            el('span', { class: 'food-emoji', html: itemArtSvg(item.id, 42) }),
+            el('span', { class: 'price-tag', text: `F${item.juicePrice}` }),
+          ),
+        ),
+      ),
+    ),
+    el(
+      'div',
+      { class: 'juice-stage' },
+      hint,
+      slotsHud,
+      el('div', { class: 'juice-furbling-peek' }, avatar.node),
+      blenderWrap,
+      el('div', { class: 'juice-counter' }),
+      el('button', {
+        class: 'btn-chunky tone-dark small',
+        style: { position: 'absolute', bottom: '12px', left: '12px', zIndex: 7, fontSize: '16px', padding: '3px 10px' },
+        text: tr('SVUOTA', 'EMPTY'),
+        onClick: () => {
+          if (busy || !ingredients.length) return;
+          playSfx('tap');
+          ingredients = [];
+          paintBlender();
+        },
+      }),
+    ),
+  );
+  root.replaceChildren(screenEl);
+  paintBlender();
+}
+
+/* =====================================================================
+ * SPA — 3-step pampering with personality likes / dislikes
+ * ===================================================================== */
+const SPA_ITEMS = [
+  { id: 'mud', en: 'Mud', it: 'Fango', icon: '🟤' },
+  { id: 'duck', en: 'Duck scrubber', it: 'Paperella spazzola', icon: '🦆' },
+  { id: 'puff', en: 'Body puff', it: 'Soffione da bagno', icon: '🧽' },
+  { id: 'honey', en: 'Honey', it: 'Miele', icon: '🍯' },
+  { id: 'mic', en: 'Microphone', it: 'Microfono', icon: '🎤' },
+  { id: 'glitter', en: 'Glitter', it: 'Glitter', icon: '✨' },
+  { id: 'candy', en: 'Cotton candy', it: 'Zucchero filato', icon: '🍭' },
+  { id: 'ketchup', en: 'Ketchup', it: 'Ketchup', icon: '🍅' },
+  { id: 'dryer', en: 'Hair dryer', it: 'Asciugacapelli', icon: '💨' },
+  { id: 'shaver', en: 'Electric shaver', it: 'Rasoio elettrico', icon: '🪒' },
+  { id: 'hairspray', en: 'Hairspray', it: 'Lacca', icon: '💇' },
+  { id: 'comb', en: 'Comb', it: 'Pettine', icon: '💈' },
+  { id: 'swatter', en: 'Fly swatter', it: 'Acchiappamosche', icon: '🏸' },
+  { id: 'toiletroll', en: 'Toilet roll', it: 'Carta igienica', icon: '🧻' },
+  { id: 'banana', en: 'Banana skin', it: 'Buccia di banana', icon: '🍌' },
+  { id: 'toothpaste', en: 'Toothpaste', it: 'Dentifricio', icon: '🪥' },
+];
+
+export function renderSpa(ctx) {
+  const { root, navigate, back, addCleanup } = ctx;
+  if (!getState().furbling) {
+    navigate('nursery');
+    return;
+  }
+  const steps = [
+    { it: '1. LAVA', en: '1. WASH', pool: ['mud', 'duck', 'puff', 'honey', 'toothpaste', 'banana', 'ketchup', 'toiletroll'] },
+    { it: '2. COCCOLE', en: '2. PAMPER', pool: ['mic', 'glitter', 'candy', 'swatter', 'shaver', 'comb', 'honey', 'puff'] },
+    { it: '3. STILE', en: '3. STYLE', pool: ['dryer', 'hairspray', 'glitter', 'comb', 'shaver', 'candy', 'banana', 'toiletroll'] },
+  ];
+  let stepIdx = 0;
+  let happiness = 0;
+  const onPause = () => openSettingsModal({ navigate, onReset: ctx.resetSave });
+  const avatar = createFurbyAvatar({ size: 185, furbling: true });
+  addCleanup(() => avatar.destroy());
+
+  const stepsBar = el('div', { class: 'spa-steps' });
+  const itemsGrid = el('div', { class: 'spa-items-grid' });
+  const statusText = el('div', { style: { textAlign: 'center', fontWeight: 800, fontSize: '13px', minHeight: '20px' } });
+
+  function matches(list, item) {
+    return list.some((name) => name.toLowerCase().replace('hairdryer', 'hair dryer') === item.en.toLowerCase());
+  }
+
+  function paint() {
+    stepsBar.replaceChildren(
+      ...steps.map((st, i) =>
+        el('span', { class: `spa-step-pill ${i === stepIdx ? 'active' : i < stepIdx ? 'done' : ''}`, text: i < stepIdx ? '✓' : tr(st.it, st.en) }),
+      ),
+    );
+    if (stepIdx >= steps.length) {
+      itemsGrid.replaceChildren(
+        el('div', { style: { gridColumn: '1 / -1', textAlign: 'center', padding: '18px' } },
+          el('div', { style: { fontFamily: 'var(--font-display)', fontSize: '36px', color: 'var(--yellow)', textShadow: '2px 2px 0 var(--ink)' }, text: tr('SPLENDENTE!', 'GORGEOUS!') }),
+          el('button', { class: 'btn-chunky tone-lime', text: tr('TORNA ALLA NURSERY', 'BACK TO NURSERY'), onClick: () => navigate('nursery') })),
+      );
+      return;
+    }
+    const pool = steps[stepIdx].pool.map((id) => SPA_ITEMS.find((it) => it.id === id));
+    itemsGrid.replaceChildren(
+      ...pool.map((item) =>
+        el(
+          'button',
+          { class: 'spa-item', onClick: () => applyItem(item) },
+          el('span', { html: itemArtSvg(item.id === 'candy' ? 'candyfloss' : item.id, 38) }),
+          el('span', { text: tr(item) }),
+        ),
+      ),
+    );
+  }
+
+  function applyItem(item) {
+    if (stepIdx >= steps.length) return;
+    const personality = getPersonalityById(getState().furbling.personalityId);
+    if (matches(personality.spaLikes, item)) {
+      happiness += 2;
+      playSfx('success');
+      avatar.setMood('love', 2000);
+      statusText.textContent = tr(`Adora ${item.it.toLowerCase()}!`, `Loves ${item.en.toLowerCase()}!`);
+      send(821);
+    } else if (matches(personality.spaDislikes, item)) {
+      happiness -= 1;
+      playSfx('error');
+      avatar.setMood('angry', 2000);
+      statusText.textContent = tr(`Oh no, non gli piace ${item.it.toLowerCase()}!`, `Oh no, dislikes ${item.en.toLowerCase()}!`);
+      send(774);
+    } else {
+      happiness += 1;
+      playSfx('water');
+      avatar.setMood('happy', 2000);
+      statusText.textContent = tr('Che relax!', 'So relaxing!');
+      send(866);
+    }
+    const sparkle = el('div', { class: 'sparkle-burst' });
+    avatar.node.append(sparkle);
+    setTimeout(() => sparkle.remove(), 800);
+
+    stepIdx++;
+    if (stepIdx >= steps.length) {
+      const gain = happiness >= 4 ? 100 : happiness >= 2 ? 65 : 35;
+      adjustFurblingNeed('spa', gain);
+      const fb = happiness >= 4 ? 35 : 20;
+      addFurbucks(fb);
+      addXp(25);
+      playSfx('coin');
+      floatReward(screenEl, `+${fb} F!`, 50, 38);
+      statusText.textContent = tr(`Trattamento Spa completato! +${fb} Furbucks`, `Spa treatment complete! +${fb} Furbucks`);
+    }
+    paint();
+  }
+
+  const screenEl = el(
+    'section',
+    { class: 'screen', style: { background: 'radial-gradient(circle at 50% 30%, #831843, #2e1065 75%)' } },
+    topHud({ title: 'FURBLING SPA', tone: 'pink', onBack: back, onPause }),
+    stepsBar,
+    el('div', { class: 'spa-lounger' },
+      el('div', { class: 'spa-lounger-avatar' }, avatar.node),
+      el('div', { class: 'spa-lounger-couch', html: spaCouchSvg(250) }),
+    ),
+    statusText,
+    itemsGrid,
+    el('div', { style: { marginTop: 'auto', padding: '10px', fontSize: '11.5px', textAlign: 'center', color: '#fbcfe8', fontWeight: 800 },
+      text: tr('Ogni personalità ha gusti diversi: scopri cosa ama il tuo Furbling!', 'Each personality has different tastes: find out what your Furbling loves!') }),
+  );
+  root.replaceChildren(screenEl);
+  paint();
+}
+
+export { FUR_PATTERNS };

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#130726" />
+    <meta
+      name="description"
+      content="ModernFurby — Ricostruzione open-source in JavaScript, HTML e CSS del protocollo ComAir / ComAir Boost e della grafica originale dell'app Furby BOOM! (2013)."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>Furby BOOM! · ModernFurby ComAir</title>
+  </head>
+  <body>
+    <div id="app-stage">
+      <main id="phone-frame" aria-label="Furby BOOM! App">
+        <div id="screen-root"></div>
+        <div id="modal-root"></div>
+      </main>
+      <aside id="comair-side-panel" aria-label="Monitor protocollo ComAir"></aside>
+    </div>
+    <noscript>
+      <p style="padding: 24px; text-align: center; font-family: sans-serif; color: #fff">
+        ModernFurby richiede JavaScript per sintetizzare e decodificare l'audio ComAir.
+      </p>
+    </noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
