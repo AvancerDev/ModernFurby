@@ -16,23 +16,9 @@ Windows (10/11+): ```winget install --id Git.Git -e --source winget``` && ```win
 Android: install Termux-app,then ```pkg install git``` && ```pkg install nodejs```
 
 ```bash
-#onLinux
 git clone https://github.com/AvancerDev/ModernFurby/
-cd ~/ModernFurby
+cd ModernFurby
 ```
-
-```bash
-#onWindowsPowerShell
-git clone https://github.com/AvancerDev/ModernFurby/
-cd ~/ModernFurby
-```
-
-```bash
-#onWindowsCMD
-git clone https://github.com/AvancerDev/ModernFurby/
-cd %USERPROFILE%\ModernFurby
-```
-
 
 ```bash
 npm install
