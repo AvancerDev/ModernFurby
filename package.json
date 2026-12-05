@@ -1,0 +1,19 @@
+{
+  "name": "modernfurby",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Modern web recreation of the Furby BOOM! (2013) companion app and full ComAir / ComAir Boost ultrasonic protocol engine in vanilla JavaScript, HTML and CSS.",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
