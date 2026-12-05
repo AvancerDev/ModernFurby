@@ -5,8 +5,9 @@ import './styles/screens.css';
 import { getState, subscribe, update, resetSave as storeResetSave, tr, clampStat } from './state/store.js';
 import { session, onSessionEvent } from './comair/session.js';
 import { PROFILES, BOOST_CHANNELS } from './comair/constants.js';
-import { el, showToast, closeModal } from './ui/dom.js';
-import { logoSvg } from './ui/art.js';
+import { el, svgEl, showModal, showToast, closeModal, playSfx } from './ui/dom.js';
+import { logoSvg, eggSvg } from './ui/art.js';
+import { EGG_UNLOCKS } from './data/commands.js';
 
 import { renderSplash, renderScan, renderNaming } from './ui/screens/splash-naming.js';
 import { renderHome, renderShower, renderPantry, renderSickbay, renderPoop } from './ui/screens/home-care.js';
@@ -43,6 +44,7 @@ const sidePanel = document.getElementById('comair-side-panel');
 let stack = [];
 let cleanupFns = [];
 let currentLang = getState().lang;
+let lastSeenEggGrantAt = getState().lastEggGrant?.at || 0;
 
 function runCleanup() {
   for (const fn of cleanupFns) {
@@ -86,11 +88,13 @@ function mount(route, params = {}, { keepModal = false } = {}) {
 function navigate(route, params = {}) {
   if (!ROUTES[route]) route = 'splash';
   const top = stack[stack.length - 1];
-  if (top && top.route === route && !['hideseek', 'furball', 'singalong', 'city', 'eggs'].includes(route)) {
-    // Replace params on same screen instead of growing identical history entries.
-    stack[stack.length - 1] = { route, params };
+  const sameScreen = top && top.route === route && !['hideseek', 'furball', 'singalong', 'city', 'eggs'].includes(route);
+  const chainingPetSwitch = Boolean(params?.petSwitch) && top && (top.petSwitch || top.route === route);
+  if (sameScreen || chainingPetSwitch) {
+    // Replace params instead of growing history for every carousel step.
+    stack[stack.length - 1] = { route, params, petSwitch: Boolean(params?.petSwitch || top?.petSwitch) };
   } else {
-    stack.push({ route, params });
+    stack.push({ route, params, petSwitch: Boolean(params?.petSwitch) });
   }
   if (stack.length > 40) stack.shift();
   mount(route, params);
@@ -132,7 +136,52 @@ subscribe((s) => {
     mount(top.route, top.params, { keepModal: true });
   }
   paintSideStatus(s);
+  const grant = s.lastEggGrant;
+  if (grant && grant.at > lastSeenEggGrantAt) {
+    lastSeenEggGrantAt = grant.at;
+    if (s.onboarded) announceEggGrant(s, grant);
+  }
 });
+
+function announceEggGrant(s, grant) {
+  const egg = EGG_UNLOCKS.find((e) => e.id === grant.eggId) || EGG_UNLOCKS[0];
+  const top = stack[stack.length - 1];
+  const busyRoute = ['splash', 'scan', 'naming', 'incubator'].includes(top?.route);
+  const modalOpen = Boolean(document.getElementById('modal-root')?.children.length);
+  const msg =
+    grant.reason === 'level'
+      ? tr(`LIVELLO ${s.level}! Hai sbloccato un uovo: ${egg.it}`, `LEVEL ${s.level}! You unlocked an egg: ${egg.en}`)
+      : tr(`Nuovo uovo ottenuto: ${egg.it}!`, `New egg earned: ${egg.en}!`);
+  playSfx('hatch');
+  if (grant.reason !== 'level' || busyRoute || modalOpen) {
+    showToast(msg, 'furbucks', 3800);
+    return;
+  }
+  const modal = showModal(
+    el(
+      'div',
+      { style: { textAlign: 'center' } },
+      el('h2', { text: tr(`LIVELLO ${s.level}!`, `LEVEL ${s.level}!`) }),
+      el('div', { style: { display: 'flex', justifyContent: 'center', margin: '4px 0' }, html: eggSvg({ colors: egg.colors, motif: egg.motif, size: 110, golden: Boolean(egg.golden) }) }),
+      el('p', { style: { margin: '4px 0' } },
+        el('strong', { style: { color: 'var(--yellow)', fontSize: '18px' }, text: tr(egg) })),
+      el('p', { style: { fontSize: '13px' }, text: tr('+50 Furbucks e 1 uovo monouso pronto per l’incubatrice!', '+50 Furbucks and 1 single-use egg ready for the incubator!') }),
+      el(
+        'div',
+        { style: { display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap', marginTop: '8px' } },
+        el('button', {
+          class: 'btn-chunky tone-pink small',
+          text: tr('VAI ALLE UOVA', 'GO TO EGGS'),
+          onClick: () => {
+            modal.close();
+            navigate('eggs');
+          },
+        }),
+        el('button', { class: 'btn-chunky tone-dark small', text: tr('PIÙ TARDI', 'LATER'), onClick: () => modal.close() }),
+      ),
+    ),
+  );
+}
 
 // Unlock Web Audio on the very first user gesture (required by iOS / Chrome).
 const unlockOnce = () => {
@@ -172,10 +221,13 @@ setInterval(() => {
     if (s.furby.needs.food < 15 && tickCount % 2 === 0) {
       s.furby.needs.health = clampStat(s.furby.needs.health - 2);
     }
-    if (s.furbling && tickCount % 3 === 0) {
-      s.furbling.needs.play = clampStat(s.furbling.needs.play - 1);
-      s.furbling.needs.spa = clampStat(s.furbling.needs.spa - 1);
-      s.furbling.needs.juice = clampStat(s.furbling.needs.juice - 1);
+    for (const f of s.furblings) {
+      const isActive = f.uid === s.activeFurblingUid;
+      if ((isActive && tickCount % 3 === 0) || (!isActive && tickCount % 6 === 0)) {
+        f.needs.play = clampStat(f.needs.play - 1);
+        f.needs.spa = clampStat(f.needs.spa - 1);
+        f.needs.juice = clampStat(f.needs.juice - 1);
+      }
     }
   });
 }, 45_000);

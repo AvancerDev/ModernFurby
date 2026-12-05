@@ -2,7 +2,9 @@ import { ComAirPlayer } from './player.js';
 import { ComAirReceiver, friendlyReceiverError } from './receiver.js';
 import { encodeCommand } from './packet.js';
 import { formatSymbols, COMMAND_STATUS_REQUEST } from './constants.js';
-import { getState, update, appendLog, tr, clampStat } from '../state/store.js';
+import { getState, update, appendLog, tr, clampStat, grantEggToken } from '../state/store.js';
+
+const recentEggUnlocks = new Map();
 import { VirtualFurby } from '../state/virtual-furby.js';
 import { describeCommand, lookupCommand, EGG_UNLOCKS } from '../data/commands.js';
 import { PERSONALITY_REPORTS, getNameById, getPatternById } from '../data/boom-data.js';
@@ -37,7 +39,7 @@ function applyBoostStatus(status) {
     s.furby.needs.food = clampStat(status.fullness);
     s.furby.needs.health = status.sick ? Math.min(s.furby.needs.health, 35) : Math.max(s.furby.needs.health, status.happiness);
     s.furby.lastBoostAt = Date.now();
-    if (egg && !s.eggs.unlocked.includes(egg.id)) s.eggs.unlocked.push(egg.id);
+    if (egg && !s.eggs.discovered.includes(egg.id)) grantEggToken(s, { eggId: egg.id, reason: 'boost' });
     if (pattern.crystal) s.crystalUnlocked = true;
     s.connection.scanState = 'found';
     s.connection.lastRx = {
@@ -119,6 +121,17 @@ function handleIncomingEvent(ev) {
       update((s) => {
         s.furby.needs.health = clampStat(s.furby.needs.health - 6);
       });
+    }
+
+    const eggUnlock = EGG_UNLOCKS.find((e) => e.command === cmd);
+    if (eggUnlock) {
+      const now = Date.now();
+      if (now - (recentEggUnlocks.get(cmd) || 0) > 15_000) {
+        recentEggUnlocks.set(cmd, now);
+        update((s) => {
+          grantEggToken(s, { eggId: eggUnlock.id, reason: 'comair' });
+        });
+      }
     }
 
     emitUi('rx-command', { command: cmd, label, phrase, simulated: Boolean(ev.simulated) });

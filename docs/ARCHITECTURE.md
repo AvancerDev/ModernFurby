@@ -30,7 +30,7 @@ src/
   data/
     boom-data.js                # 130 Furbish names + meanings, 24 fur patterns, 6 personalities, 5 illnesses/cures
     phrasebook.js               # 352 Furbish <-> IT/EN phrases (lookupPhrase, searchPhrases)
-    commands.js                 # describeCommand, 22 pantry items, taste/texture tables, 20 egg unlocks, 15 catalog groups
+    commands.js                 # describeCommand, 23 pantry items (free water/ice first), taste/texture tables, 20 egg unlocks, 15 catalog groups
   ui/
     art.js                      # Procedural SVG characters (LCD eyes, 24 clipped fur motifs), eggs, vector logo,
                                 # HUD icons, escalator, spa lounger, golden blimp
@@ -83,16 +83,16 @@ Changing language in Settings re-mounts the current route with `{ keepModal: tru
 
 ## 2. State store (`src/state/store.js`)
 
-Single plain-object state tree persisted under `localStorage['modernfurby.save.v1']` (writes debounced by 200 ms):
-- `version, lang ('it'|'en'), onboarded, furbucks, xp, level, mode ('none'|'virtual'|'physical')`
+Single plain-object state tree (schema `version: 2`) persisted under `localStorage['modernfurby.save.v1']` (writes debounced by 120 ms; legacy v1 saves are migrated and re-persisted immediately on load):
+- `version: 2, lang ('it'|'en'), onboarded, furbucks, xp (0..99), level, mode ('none'|'virtual'|'physical')`
 - `furby: { nameId, patternId, personalityId, named, needs: {shower, food, toilet, health}, sick, illnessId, showerPref, lastBoostAt }`
-- `eggs: { unlocked: string[], incubating: { eggId, progress, lastTick } | null }`
-- `furbling: { nameId, patternId, personalityId, named, needs: {play, spa, juice}, hatchedAt } | null`
+- `eggs: { discovered: string[], inventory: Record<eggId, count>, grantCount: number, incubating: { eggId, progress, lastTick } | null }`, `lastEggGrant: { eggId, isNewDesign, level, reason, at } | null`
+- `furblings: Array<{ uid, eggId, nameId, patternId, personalityId, named, needs: {play, spa, juice}, hatchedAt }>`, `activeFurblingUid: string | null`
 - `city: Resident[]` (max 54), `cityGiftTier`, `crystalUnlocked`
 - `settings: { profile, volume, micThreshold, keepAlive, sfx }`
 - `connection: { micState, scanState, lastTx, lastRx }`, `log: LogEntry[]` (capped rolling buffer)
 
-`update(mutator)` runs the mutation, normalizes/clamps derived values (`level = floor(xp/100)+1`, stats `0..100`), notifies subscribers and schedules persistence. `subscribe(fn)` returns an `unsubscribe` function. `tr(it, en)` (or `tr(bilingualObject)`) selects the active locale.
+`update(mutator)` deep-clones state, runs the mutation, accepts only a full-state object as replacement (helper return values from concise arrow mutators can never clobber state), notifies subscribers and schedules persistence. `deepMerge` preserves dynamic saved keys (such as per-egg `inventory` counts) while filling new defaults. `addXp()` loops over each crossed 100-XP threshold (`xp -= 100; level += 1; furbucks += 50; grantEggToken()`); `trySpendFurbucks(cost)` deducts atomically or leaves the balance untouched. `subscribe(fn)` returns an `unsubscribe` function. `tr(it, en)` (or `tr(bilingualObject)`) selects the active locale.
 
 ---
 

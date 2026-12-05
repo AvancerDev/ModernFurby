@@ -11,6 +11,15 @@ const INK = '#120a24';
 
 const ART = {
   /* ===== Pantry & Juice Bar foods ===== */
+  water: `
+    <path d="M16 12 H48 L44 56 H20Z" fill="#e0f2fe" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M18 26 H46 L44 54 H20Z" fill="#38bdf8"/>
+    <path d="M18 26 Q25 22 32 26 Q39 30 46 26" fill="none" stroke="${INK}" stroke-width="2.5"/>
+    <path d="M23 31 L25 49" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity=".85"/>
+    <circle cx="36" cy="38" r="2.5" fill="#bae6fd"/>
+    <circle cx="31" cy="45" r="1.8" fill="#bae6fd"/>
+    <path d="M16 12 H48" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`,
+
   peanuts: `
     <path d="M20 22 C12 26 14 38 22 40 C18 48 28 56 36 50 C44 44 40 36 38 32 C46 26 42 14 32 14 C26 14 24 18 20 22Z" fill="#d9a066" stroke="${INK}" stroke-width="3.5"/>
     <path d="M20 28 l6 2 M18 34 l6 2 M28 18 l5 3 M34 26 l5 2 M26 44 l6 2 M30 49 l4 -2" stroke="#8c5230" stroke-width="2.2" stroke-linecap="round"/>`,

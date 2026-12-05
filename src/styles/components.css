@@ -709,3 +709,260 @@
   20% { opacity: 1; transform: translate(-50%, -16px) scale(1.15); }
   100% { opacity: 0; transform: translate(-50%, -90px) scale(1); }
 }
+
+/* =====================================================================
+ * Fix pass: IT/EN segmented switcher, live Furbucks flash, slanted shelf
+ * scrolling + arrows, spend confirmation, multi-Furbling carousel
+ * ===================================================================== */
+
+/* IT / EN — both choices always visible; active one is highlighted */
+.lang-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(9, 4, 18, 0.82);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 rgba(9, 4, 18, 0.55);
+}
+.lang-segmented.compact { padding: 2px; }
+.lang-seg-btn {
+  min-width: 44px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.72);
+  background: transparent;
+  border: 2px solid transparent;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.lang-segmented.compact .lang-seg-btn { min-width: 40px; min-height: 30px; font-size: 18px; padding: 2px 8px; }
+.lang-seg-btn.is-active {
+  background: var(--yellow);
+  color: var(--ink);
+  border-color: #fff;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.lang-seg-btn:not(.is-active):hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.lang-seg-btn:active { transform: scale(0.94); }
+.lang-seg-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+/* Live Furbucks HUD: green flash on gain, red shake on spend */
+.furbucks-bill { transition: transform 0.15s ease, filter 0.15s ease; font-variant-numeric: tabular-nums; }
+.furbucks-bill.bill-gain { animation: bill-gain-pop 0.65s ease; }
+.furbucks-bill.bill-spend { animation: bill-spend-shake 0.6s ease; }
+@keyframes bill-gain-pop {
+  0% { transform: scale(1); filter: none; }
+  35% { transform: scale(1.18) rotate(-3deg); filter: drop-shadow(0 0 10px rgba(163, 230, 53, 0.95)) brightness(1.3); }
+  100% { transform: scale(1); filter: none; }
+}
+@keyframes bill-spend-shake {
+  0% { transform: translateX(0); filter: none; }
+  20% { transform: translateX(-4px) scale(0.94); filter: drop-shadow(0 0 9px rgba(248, 113, 113, 1)); }
+  40% { transform: translateX(4px) scale(0.96); }
+  60% { transform: translateX(-3px); }
+  100% { transform: translateX(0) scale(1); filter: none; }
+}
+.modal-card .furbucks-bill-row {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 6px;
+}
+
+/* Scrollable slanted shelf with overlay ‹ › arrows */
+.shelf-nav-wrap {
+  position: relative;
+  z-index: 6;
+  width: 100%;
+}
+.slanted-shelf {
+  padding: 8px 38px 8px 36px;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  cursor: grab;
+}
+.slanted-shelf.is-dragging { cursor: grabbing; scroll-behavior: auto; user-select: none; }
+.slanted-shelf.is-dragging .shelf-item { pointer-events: none; }
+.shelf-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 8;
+  width: 28px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--yellow);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+.shelf-nav-wrap.is-scrollable .shelf-arrow { opacity: 1; pointer-events: auto; }
+.shelf-arrow.prev { left: 2px; transform: translateY(-50%) rotate(-4deg); }
+.shelf-arrow.next { right: 2px; transform: translateY(-50%) rotate(-4deg); }
+.shelf-arrow:hover:not(:disabled) { background: #fef08a; }
+.shelf-arrow:active:not(:disabled) { transform: translateY(calc(-50% + 2px)) rotate(-4deg); box-shadow: 0 1px 0 var(--ink); }
+.shelf-arrow:disabled { opacity: 0.28 !important; cursor: default; }
+.price-tag { background: var(--yellow); font-size: 14px; padding: 0 4px; }
+.price-tag.free {
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 13px;
+  padding: 0 4px;
+  box-shadow: 0 0 8px rgba(163, 230, 53, 0.75);
+  animation: free-tag-pulse 1.8s ease-in-out infinite;
+}
+@keyframes free-tag-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.22); }
+}
+
+/* Spend confirmation dialog */
+.spend-modal .spend-item-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 12px;
+  margin: 4px 0 10px;
+  border-radius: 14px;
+  background: rgba(9, 4, 18, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  font-size: 15px;
+}
+.spend-summary {
+  border-radius: 12px;
+  background: rgba(9, 4, 18, 0.7);
+  padding: 8px 12px;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+.spend-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+}
+.spend-summary .spend-cost b { color: #fca5a5; }
+.spend-summary .spend-after {
+  border-top: 1px dashed rgba(255, 255, 255, 0.25);
+  margin-top: 3px;
+  padding-top: 6px;
+  color: var(--lime);
+}
+.spend-summary .spend-after.insufficient { color: #fca5a5; }
+
+/* Pet switcher strip: ‹  ● ○ ○  NAME · 1/4  › */
+.pet-switcher-strip {
+  position: relative;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 12px 0;
+  padding: 3px 6px;
+  min-height: 36px;
+  border-radius: 999px;
+  background: rgba(9, 4, 18, 0.74);
+  border: 2px solid rgba(253, 224, 71, 0.55);
+  box-shadow: 0 2px 0 rgba(9, 4, 18, 0.45);
+}
+.pet-step-btn {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--yellow);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 2px 0 var(--ink);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.pet-step-btn:hover { background: #fef9c3; transform: scale(1.08); }
+.pet-step-btn:active { transform: translateY(2px); box-shadow: none; }
+.pet-switcher-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.pet-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 46%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px 1px;
+}
+.pet-dots::-webkit-scrollbar { display: none; }
+.pet-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+  background: rgba(255, 255, 255, 0.28);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+.pet-dot.is-main { border-radius: 3px; border-color: var(--cyan); }
+.pet-dot.is-active { background: var(--yellow); border-color: var(--yellow); transform: scale(1.4); }
+.pet-switcher-name {
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.02em;
+}
+
+/* Fluid directional slide when switching pets (wall, tap ‹ ›, or ArrowLeft/Right) */
+.pet-slide-from-right { animation: pet-slide-right 0.32s cubic-bezier(0.22, 0.9, 0.3, 1) both; }
+.pet-slide-from-left { animation: pet-slide-left 0.32s cubic-bezier(0.22, 0.9, 0.3, 1) both; }
+@keyframes pet-slide-right {
+  from { transform: translateX(46px); opacity: 0.15; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes pet-slide-left {
+  from { transform: translateX(-46px); opacity: 0.15; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet-slide-from-right, .pet-slide-from-left, .price-tag.free { animation: none; }
+}
+
+/* Decorative HUD overlays must never intercept taps on food, Furby or controls */
+.speech-bubble,
+.float-reward,
+.tx-waves,
+.sparkle-burst,
+.confetti-pop {
+  pointer-events: none;
+}
+
+/* Default avatar speech bubble placement (overridable per room without inline-style lock) */
+.avatar-slot > .speech-bubble {
+  position: absolute;
+  bottom: 92%;
+  z-index: 20;
+  width: max-content;
+  max-width: 230px;
+}

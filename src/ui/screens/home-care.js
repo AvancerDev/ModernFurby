@@ -17,6 +17,12 @@ import {
   floatReward,
   openSettingsModal,
   createFurbyAvatar,
+  createSlantedShelf,
+  confirmSpend,
+  petSwitcherStrip,
+  bindPetNavigation,
+  applySlideClass,
+  jumpToPet,
 } from '../dom.js';
 
 const send = (cmd, opts) => session.send(cmd, opts).catch(() => {});
@@ -64,7 +70,7 @@ function openPersonalityPicker() {
  * HOME HUB — Boom room with 4 neon need tubes
  * ===================================================================== */
 export function renderHome(ctx) {
-  const { root, navigate, addCleanup } = ctx;
+  const { root, navigate, addCleanup, params } = ctx;
   const s = getState();
   const name = getNameById(s.furby.nameId);
   let lastTap = 0;
@@ -147,6 +153,43 @@ export function renderHome(ctx) {
     onClick: onScan,
   });
 
+  const wallEl = el(
+      'div',
+      { class: 'home-room-wall' },
+      el('div', { class: 'home-avatar-zone' }, avatar.node),
+      el(
+        'button',
+        {
+          class: 'escalator-btn',
+          style: { position: 'absolute', right: '44px', bottom: '-18px', width: '190px' },
+          'aria-label': tr('Vai alla Nursery e Furby City', 'Go to Nursery & Furby City'),
+          onClick: () => {
+            playSfx('tap');
+            const st = getState();
+            if (st.furblings.length > 0) jumpToPet(st.furblings[st.furblings.length - 1].uid, navigate);
+            else navigate(st.eggs.incubating ? 'incubator' : 'eggs');
+          },
+          html: escalatorSvg(185),
+        },
+      ),
+      el(
+        'button',
+        {
+          class: 'escalator-btn',
+          style: { position: 'absolute', right: '-2px', bottom: '96px', width: '76px' },
+          'aria-label': tr('Minigiochi', 'Mini-games'),
+          title: tr('Minigiochi', 'Mini-games'),
+          onClick: () => {
+            playSfx('tap');
+            navigate('games');
+          },
+          html: `<svg viewBox="0 0 80 70" width="72" height="63"><rect x="8" y="20" width="64" height="36" rx="14" fill="#a3e635" stroke="#120a24" stroke-width="4"/><path d="M24 30 v16 M16 38 h16" stroke="#120a24" stroke-width="5" stroke-linecap="round"/><circle cx="54" cy="33" r="4" fill="#ec4899" stroke="#120a24" stroke-width="2.5"/><circle cx="62" cy="42" r="4" fill="#22d3ee" stroke="#120a24" stroke-width="2.5"/><path d="M30 20 C30 6 52 6 50 16" fill="none" stroke="#120a24" stroke-width="3.5"/></svg>`,
+        },
+      ),
+    );
+  applySlideClass(wallEl, params?.slideDir);
+  bindPetNavigation(wallEl, { navigate, addCleanup });
+
   const screenEl = el(
     'section',
     { class: 'screen screen-home' },
@@ -166,38 +209,8 @@ export function renderHome(ctx) {
       ),
     ),
     modePill,
-    el(
-      'div',
-      { class: 'home-room-wall' },
-      el('div', { class: 'home-avatar-zone' }, avatar.node),
-      el(
-        'button',
-        {
-          class: 'escalator-btn',
-          style: { position: 'absolute', right: '44px', bottom: '-18px', width: '190px' },
-          'aria-label': tr('Vai alla Nursery e Furby City', 'Go to Nursery & Furby City'),
-          onClick: () => {
-            playSfx('tap');
-            navigate(getState().furbling ? 'nursery' : 'eggs');
-          },
-          html: escalatorSvg(185),
-        },
-      ),
-      el(
-        'button',
-        {
-          class: 'escalator-btn',
-          style: { position: 'absolute', right: '-2px', bottom: '96px', width: '76px' },
-          'aria-label': tr('Minigiochi', 'Mini-games'),
-          title: tr('Minigiochi', 'Mini-games'),
-          onClick: () => {
-            playSfx('tap');
-            navigate('games');
-          },
-          html: `<svg viewBox="0 0 80 70" width="72" height="63"><rect x="8" y="20" width="64" height="36" rx="14" fill="#a3e635" stroke="#120a24" stroke-width="4"/><path d="M24 30 v16 M16 38 h16" stroke="#120a24" stroke-width="5" stroke-linecap="round"/><circle cx="54" cy="33" r="4" fill="#ec4899" stroke="#120a24" stroke-width="2.5"/><circle cx="62" cy="42" r="4" fill="#22d3ee" stroke="#120a24" stroke-width="2.5"/><path d="M30 20 C30 6 52 6 50 16" fill="none" stroke="#120a24" stroke-width="3.5"/></svg>`,
-        },
-      ),
-    ),
+    wallEl,
+    petSwitcherStrip({ navigate }),
     el(
       'div',
       { class: 'xp-bar-wrap' },
@@ -423,7 +436,7 @@ export function renderShower(ctx) {
  * ===================================================================== */
 export function renderPantry(ctx) {
   const { root, navigate, back, addCleanup } = ctx;
-  let selected = PANTRY_ITEMS[1]; // Banana
+  let selected = PANTRY_ITEMS.find((i) => i.id === 'peanuts') || PANTRY_ITEMS[0];
   let feeding = false;
 
   const onPause = () => openSettingsModal({ navigate, onReset: ctx.resetSave });
@@ -440,8 +453,11 @@ export function renderPantry(ctx) {
     const flavor = FOOD_FLAVORS[selected.flavor];
     const tex = FOOD_TEXTURES.find((t) => t.key === selected.texture);
     infoName.textContent = tr(selected);
-    infoDetail.textContent = `${tr(flavor)} · ${tex ? tr(tex) : selected.texture}`;
-    codeChip.textContent = `CMD ${selected.command}`;
+    const priceText = selected.price === 0 ? tr('GRATIS', 'FREE') : `F${selected.price}`;
+    infoDetail.textContent = `${tr(flavor)} · ${tex ? tr(tex) : selected.texture} · ${priceText}`;
+    codeChip.textContent = selected.price === 0 ? tr('GRATIS', 'FREE') : `F${selected.price}`;
+    codeChip.className = `food-code-chip ${selected.price === 0 ? 'is-free' : ''}`;
+    codeChip.title = `ComAir #${selected.command}`;
     const old = foodSlot.querySelector('.toss-food');
     if (old) old.remove();
     if (feeding) return;
@@ -469,30 +485,54 @@ export function renderPantry(ctx) {
       dragY = Math.max(-30, ev.clientY - startY);
       foodNode.style.transform = `translateY(${dragY}px) scale(${1 - Math.min(0.4, Math.max(0, dragY) / 300)})`;
     });
+    const cancelDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      foodNode.style.transform = '';
+      foodNode.style.animation = '';
+    };
+    foodNode.addEventListener('pointercancel', cancelDrag);
     foodNode.addEventListener('pointerup', () => {
       if (!dragging) return;
       dragging = false;
-      feedFurby();
+      foodNode.style.transform = '';
+      foodNode.style.animation = '';
+      requestFeed();
     });
     foodNode.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' || ev.key === ' ') {
         ev.preventDefault();
-        feedFurby();
+        requestFeed();
       }
     });
     foodSlot.append(foodNode);
   }
 
-  async function feedFurby() {
+  function requestFeed() {
     if (feeding) return;
-    const st = getState();
-    if (st.furbucks < selected.price) {
-      playSfx('error');
-      showToast(tr(`Servono ${selected.price} Furbucks! Gioca per guadagnarne.`, `You need ${selected.price} Furbucks! Play to earn more.`), 'error');
+    const item = selected;
+    if (item.price > 0) {
+      if (getState().furbucks < item.price) {
+        playSfx('error');
+        showToast(tr(`Servono ${item.price} Furbucks! Gioca o scegli un cibo GRATIS.`, `You need ${item.price} Furbucks! Play or pick a FREE food.`), 'error', 3000);
+      }
+      confirmSpend({
+        title: tr('NUTRIRE IL FURBY?', 'FEED FURBY?'),
+        itemName: tr(item),
+        artKey: item.id,
+        cost: item.price,
+        actionIt: 'NUTRI',
+        actionEn: 'FEED',
+        onConfirm: () => doFeed(item),
+      });
       return;
     }
+    doFeed(item);
+  }
+
+  async function doFeed(item) {
+    if (feeding) return;
     feeding = true;
-    if (selected.price > 0) addFurbucks(-selected.price);
     playSfx('pop');
 
     const foodNode = foodSlot.querySelector('.toss-food');
@@ -501,8 +541,8 @@ export function renderPantry(ctx) {
       foodNode.classList.add('flying');
     }
 
-    const item = selected;
     const flavor = FOOD_FLAVORS[item.flavor];
+    floatReward(screenEl, item.price > 0 ? `−F${item.price}` : tr('GRATIS!', 'FREE!'), 50, 30);
     await send(item.command);
     playSfx('chomp');
 
@@ -544,34 +584,30 @@ export function renderPantry(ctx) {
     renderSelectedFood();
   }
 
-  const shelf = el(
-    'div',
-    { class: 'slanted-shelf-wrap' },
-    el(
-      'div',
-      { class: 'slanted-shelf' },
-      PANTRY_ITEMS.map((item) => {
-        const btn = el(
-          'button',
-          {
-            class: `shelf-item ${item.id === selected.id ? 'selected' : ''}`,
-            title: tr(item),
-            onClick: () => selectItem(item),
-          },
-          el('span', { class: 'food-emoji', html: itemArtSvg(item.id, 42) }),
-          el('span', { class: 'price-tag', text: item.price === 0 ? 'FREE' : `F${item.price}` }),
-        );
-        shelfButtons.set(item.id, btn);
-        return btn;
-      }),
-    ),
+  const shelf = createSlantedShelf(
+    PANTRY_ITEMS.map((item) => {
+      const btn = el(
+        'button',
+        {
+          class: `shelf-item ${item.id === selected.id ? 'selected' : ''}`,
+          role: 'listitem',
+          title: `${tr(item)} · ${item.price === 0 ? tr('GRATIS', 'FREE') : `F${item.price}`}`,
+          onClick: () => selectItem(item),
+        },
+        el('span', { class: 'food-emoji', html: itemArtSvg(item.id, 42) }),
+        el('span', { class: `price-tag ${item.price === 0 ? 'free' : ''}`, text: item.price === 0 ? tr('GRATIS', 'FREE') : `F${item.price}` }),
+      );
+      shelfButtons.set(item.id, btn);
+      return btn;
+    }),
+    { ariaLabel: tr('Cibi in dispensa', 'Pantry foods') },
   );
 
   const screenEl = el(
     'section',
     { class: 'screen screen-pantry' },
     topHud({ title: tr('DISPENSA', 'PANTRY'), tone: 'orange', onBack: back, onPause }),
-    shelf,
+    shelf.node,
     el(
       'div',
       { class: 'pantry-stage' },
@@ -580,7 +616,7 @@ export function renderPantry(ctx) {
       el('div', { class: 'pantry-furby-zone' }, el('div', { class: 'striped-counter' }), avatar.node),
     ),
     el('div', { class: 'pantry-footer-hint',
-      text: tr('Trascina il cibo verso il basso o toccalo per lanciarlo a Furby!', 'Drag the food downward or tap it to toss it to Furby!') }),
+      text: tr('Scorri lo scaffale: Acqua e Ghiaccio sono GRATIS! Tocca il cibo sul piatto per darlo a Furby.', 'Scroll the shelf: Water & Ice are FREE! Tap the food on the plate to feed Furby.') }),
   );
   root.replaceChildren(screenEl);
   renderSelectedFood();
@@ -745,7 +781,7 @@ export function renderSickbay(ctx) {
   const screenEl = el(
     'section',
     { class: 'screen screen-sickbay' },
-    topHud({ title: tr('INFERMERIA', 'SICKBAY X-RAY'), tone: 'lime', onBack: back, onPause }),
+    topHud({ title: tr('INFERMERIA', 'X-RAY'), tone: 'lime', onBack: back, onPause }),
     el(
       'div',
       { class: 'room-body', style: { padding: '6px 12px 12px', justifyContent: 'space-evenly' } },
@@ -942,7 +978,7 @@ export function renderPoop(ctx) {
   const screenEl = el(
     'section',
     { class: 'screen bg-bath-tiles' },
-    topHud({ title: tr('BAGNO', 'POOP STATION'), tone: 'pink', onBack: back, onPause }),
+    topHud({ title: tr('BAGNO', 'POOP'), tone: 'pink', onBack: back, onPause }),
     el(
       'div',
       { class: 'room-body' },
