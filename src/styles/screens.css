@@ -2,7 +2,7 @@
 .screen-splash {
   align-items: center;
   justify-content: space-between;
-  padding: calc(14px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));
+  padding: calc(14px + var(--safe-top, 0px)) 22px calc(22px + var(--safe-bottom, 0px));
   background:
     radial-gradient(circle at 50% 32%, rgba(236, 72, 153, 0.38), transparent 55%),
     var(--bg-purple-hound);
@@ -95,7 +95,7 @@
 .naming-back {
   position: absolute;
   left: 10px;
-  top: calc(10px + env(safe-area-inset-top));
+  top: calc(10px + var(--safe-top, 0px));
   z-index: 4;
 }
 .naming-stage {
@@ -357,7 +357,7 @@
   overflow: hidden;
 }
 .room-bottom-bar {
-  padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+  padding: 10px 14px calc(12px + var(--safe-bottom, 0px));
   background: rgba(9, 4, 18, 0.85);
   border-top: 3px solid var(--ink);
   display: flex;
@@ -1330,7 +1330,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 0;
+  padding: calc(8px + var(--safe-top, 0px)) 10px 0;
   pointer-events: none;
 }
 .city-top-bar > * { pointer-events: auto; }
@@ -1513,7 +1513,7 @@
 .pantry-footer-hint {
   position: relative;
   z-index: 10;
-  padding: 7px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  padding: 7px 12px calc(8px + var(--safe-bottom, 0px));
   background: rgba(9, 4, 18, 0.92);
   border-top: 3px solid var(--ink);
   text-align: center;

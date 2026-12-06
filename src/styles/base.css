@@ -253,3 +253,75 @@ select {
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 99px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* =====================================================================
+ * Phone / Tablet 180° upside-down mode (speaker pointed toward Furby)
+ * ===================================================================== */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+#phone-frame {
+  transform-origin: 50% 50%;
+}
+
+/* Swap physical notch / home-indicator insets when the UI is upside down */
+#phone-frame.is-upside-down {
+  transform: rotate(180deg);
+  --safe-top: env(safe-area-inset-bottom, 0px);
+  --safe-right: env(safe-area-inset-left, 0px);
+  --safe-bottom: env(safe-area-inset-top, 0px);
+  --safe-left: env(safe-area-inset-right, 0px);
+}
+
+#phone-frame.flip-animated {
+  transition: transform 0.45s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Never leave the desktop ComAir side monitor upright next to a flipped tablet */
+body.is-upside-down #comair-side-panel {
+  display: none !important;
+}
+
+.splash-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(9, 4, 18, 0.82);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 rgba(9, 4, 18, 0.55);
+  color: rgba(255, 255, 255, 0.85);
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.flip-btn.is-on {
+  background: var(--cyan);
+  color: var(--ink);
+  border-color: #fff;
+}
+.flip-btn:active { transform: scale(0.94); }
+
+@media (prefers-reduced-motion: reduce) {
+  #phone-frame.flip-animated { transition: none; }
+}
+
+@media (max-width: 360px) {
+  .flip-btn b { display: none; }
+  .flip-btn { padding: 3px 8px; }
+  .splash-top { gap: 6px; }
+}

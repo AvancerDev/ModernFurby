@@ -865,7 +865,7 @@ export function renderCity(ctx) {
         'button',
         {
           class: 'city-blimp',
-          style: { background: 'none', top: 'calc(52px + env(safe-area-inset-top, 0px))' },
+          style: { background: 'none', top: 'calc(52px + var(--safe-top, 0px))' },
           'aria-label': tr('Dirigibile di Furby City', 'Furby City zeppelin'),
           onClick: () => {
             playSfx('pop');
@@ -878,7 +878,7 @@ export function renderCity(ctx) {
           html: blimpSvg(175),
         },
       ),
-      el('div', { class: 'city-towers', style: { paddingTop: 'calc(148px + env(safe-area-inset-top, 0px))' } }, towers),
+      el('div', { class: 'city-towers', style: { paddingTop: 'calc(148px + var(--safe-top, 0px))' } }, towers),
       el(
         'div',
         {
@@ -888,7 +888,7 @@ export function renderCity(ctx) {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            padding: '8px 12px calc(8px + env(safe-area-inset-bottom, 0px))',
+            padding: '8px 12px calc(8px + var(--safe-bottom, 0px))',
             background: 'rgba(9, 4, 18, 0.88)',
             borderTop: '3px solid var(--ink)',
           },

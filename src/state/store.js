@@ -48,6 +48,8 @@ function defaultState() {
       micThreshold: 0.025,
       keepAlive: true,
       sfx: true,
+      // 'auto' => upside-down 180deg on phones/tablets only; 'on' | 'off' => manual override
+      upsideDown: 'auto',
     },
     connection: {
       micState: 'stopped', // 'stopped' | 'starting' | 'listening' | 'error'
@@ -176,6 +178,10 @@ export function migrateState(parsed) {
   merged.eggs.inventory = inventory;
   delete merged.eggs.unlocked;
   merged.version = 2;
+
+  if (!['auto', 'on', 'off'].includes(merged.settings?.upsideDown)) {
+    merged.settings.upsideDown = 'auto';
+  }
 
   // Transient connection flags always reset on reload.
   merged.connection = base.connection;
