@@ -24,6 +24,7 @@ import {
   applySlideClass,
   jumpToPet,
 } from '../dom.js';
+import { gestureSign } from '../orientation.js';
 
 const send = (cmd, opts) => session.send(cmd, opts).catch(() => {});
 
@@ -80,7 +81,7 @@ export function renderHome(ctx) {
     size: 178,
     hat: s.level >= 3 ? 'donut' : null,
     onInteract: (ev) => {
-      if (touchStartY !== null && touchStartY - ev.clientY > 55) {
+      if (touchStartY !== null && (touchStartY - ev.clientY) * gestureSign() > 55) {
         touchStartY = null;
         playSfx('pop');
         avatar.setMood('dizzy', 1800);
@@ -148,7 +149,7 @@ export function renderHome(ctx) {
 
   const modePill = el('button', {
     class: `status-pill ${s.mode !== 'none' ? 'on' : ''}`,
-    style: { position: 'absolute', left: '8px', top: 'calc(60px + env(safe-area-inset-top, 0px))', zIndex: 15, cursor: 'pointer' },
+    style: { position: 'absolute', left: '8px', top: 'calc(60px + var(--safe-top, 0px))', zIndex: 15, cursor: 'pointer' },
     text: s.mode === 'physical' ? '● FURBY REALE' : s.mode === 'virtual' ? '● VIRTUALE' : '○ OFFLINE',
     onClick: onScan,
   });
@@ -275,7 +276,8 @@ export function renderShower(ctx) {
     let dragging = false;
     const updateFromEvent = (ev) => {
       const rect = track.getBoundingClientRect();
-      const val = clampStat(((rect.bottom - ev.clientY) / rect.height) * 100) / 100;
+      const ratio = gestureSign() < 0 ? (ev.clientY - rect.top) / rect.height : (rect.bottom - ev.clientY) / rect.height;
+      const val = clampStat(ratio * 100) / 100;
       knob.style.top = `${(1 - val) * 100}%`;
       onUpdate(val);
     };
@@ -482,7 +484,7 @@ export function renderPantry(ctx) {
     });
     foodNode.addEventListener('pointermove', (ev) => {
       if (!dragging) return;
-      dragY = Math.max(-30, ev.clientY - startY);
+      dragY = Math.max(-30, (ev.clientY - startY) * gestureSign());
       foodNode.style.transform = `translateY(${dragY}px) scale(${1 - Math.min(0.4, Math.max(0, dragY) / 300)})`;
     });
     const cancelDrag = () => {

@@ -14,6 +14,7 @@ import { onSessionEvent } from '../comair/session.js';
 import { iconSvg, furbySvg } from './art.js';
 import { itemArtSvg } from './item-art.js';
 import { getNameById } from '../data/boom-data.js';
+import { gestureSign, isUpsideDown, isTouchDevice, toggleUpsideDown, onOrientationChange } from './orientation.js';
 
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -491,6 +492,16 @@ export function openSettingsModal({ navigate, onReset = null }) {
             },
           }),
         ),
+        toggle(
+          tr(
+            isTouchDevice() ? 'Ruota 180° · speaker verso Furby' : 'Ruota 180° (manuale)',
+            isTouchDevice() ? 'Flip 180° · speaker toward Furby' : 'Flip 180° (manual)',
+          ),
+          isUpsideDown(),
+          () => {
+            toggleUpsideDown();
+          },
+        ),
         toggle(tr('Effetti sonori UI', 'UI sound effects'), state.settings.sfx, () => {
           update((d) => {
             d.settings.sfx = !d.settings.sfx;
@@ -770,7 +781,7 @@ export function createSlantedShelf(itemNodes, { ariaLabel = '' } = {}) {
   });
   scroller.addEventListener('pointermove', (ev) => {
     if (!mouseDragging) return;
-    const dx = ev.clientX - dragStartX;
+    const dx = (ev.clientX - dragStartX) * gestureSign();
     if (Math.abs(dx) > 6 && !scroller.classList.contains('is-dragging')) {
       scroller.classList.add('is-dragging');
       try { scroller.setPointerCapture(ev.pointerId); } catch {}
@@ -984,8 +995,8 @@ export function bindPetNavigation(wallEl, { navigate, addCleanup }) {
     });
     wallEl.addEventListener('pointerup', (ev) => {
       if (startX === null) return;
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
+      const dx = (ev.clientX - startX) * gestureSign();
+      const dy = (ev.clientY - startY) * gestureSign();
       startX = null;
       if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
         switchPet(dx < 0 ? 1 : -1, navigate);
@@ -1012,4 +1023,44 @@ export function bindPetNavigation(wallEl, { navigate, addCleanup }) {
 export function applySlideClass(node, slideDir) {
   if (!node || !slideDir) return;
   node.classList.add(slideDir > 0 ? 'pet-slide-from-right' : 'pet-slide-from-left');
+}
+
+/**
+ * Compact ⟲180° button for phone/tablet HUDs & Splash.
+ */
+export function flipButton({ className = '' } = {}) {
+  const paint = (btn) => {
+    const on = isUpsideDown();
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.title = on
+      ? tr('Schermo ruotato di 180° (speaker verso Furby) — tocca per raddrizzare', 'Flipped 180° (speaker toward Furby) — tap to flip upright')
+      : tr('Ruota di 180° per puntare lo speaker verso Furby', 'Flip 180° to point speaker toward Furby');
+  };
+  const btn = el(
+    'button',
+    {
+      type: 'button',
+      class: `flip-btn ${className}`.trim(),
+      'aria-label': tr('Ruota schermo di 180 gradi', 'Rotate screen 180 degrees'),
+      onClick: () => {
+        playSfx('pop');
+        toggleUpsideDown();
+      },
+    },
+    el('span', {
+      html: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 9a7.5 7.5 0 0 1 13-2.5M19 15a7.5 7.5 0 0 1-13 2.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M18.5 2.5v4.5H14M5.5 21.5V17H10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      style: { display: 'inline-flex' },
+    }),
+    el('b', { text: '180°' }),
+  );
+  paint(btn);
+  const off = onOrientationChange(() => {
+    if (!btn.isConnected) {
+      off();
+      return;
+    }
+    paint(btn);
+  });
+  return btn;
 }

@@ -14,7 +14,7 @@ npm run dev        # http://localhost:5173
 ```
 
 ```bash
-npm test           # 46 Vitest unit tests (packets, Boost swizzle, Goertzel DSP, game data, v2 store/economy/multi-Furbling)
+npm test           # 49 Vitest unit tests (packets, Boost swizzle, Goertzel DSP, game data, v2 store/economy/multi-Furbling, 180° policy)
 npm run build      # static production bundle in dist/ (relative base ./ — works on any subpath)
 npm run preview    # serve dist/ locally
 ```
@@ -60,6 +60,7 @@ On screens **≥ 1080 px wide**, the phone frame is flanked by the live **ComAir
 - Explicit **`[IT][EN]` segmented switcher** on Splash (plus in Settings, which rebuilds the open dialog in place): `IT` always selects Italian and `EN` always selects English.
 - Persistent save in `localStorage` (`modernfurby.save.v1`, schema `version: 2` with automatic in-place v1→v2 migration): live Furbucks counter (flashes green on gain / red on spend), XP/level, needs, single-use egg inventory, all hatched Furblings + active pet selection, city residents, log and audio settings. Needs decay slowly over real time (background Furblings at half rate).
 - Keyboard: `Esc` closes modals / goes back; `←` / `→` switch between main Furby and Furblings on Home/Nursery (horizontal swipe on the room wall works too); `A` / `S` / `D` play the three Singalong lanes; arrow keys scroll the naming wheels.
+- **Phone / tablet 180° speaker mode:** on touch-primary devices (`pointer: coarse` — phones & tablets, never desktop/laptop by default) the app flips **180°** automatically so you can hold the device upside down with its speaker pointed toward Furby. Modals, toasts, safe-area insets, wall swipes, shelf drags, naming wheels and shower levers all follow the flipped orientation. Tap **`⟲180°`** on Splash or toggle **Ruota 180°** in Pause/Settings to flip upright anytime (`settings.upsideDown: 'auto' | 'on' | 'off'`).
 - Honors `prefers-reduced-motion`.
 
 ---

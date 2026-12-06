@@ -2,8 +2,11 @@ import { getState, update, resetSave, tr, getActiveFurbling, getFurblingById } f
 import { session, onSessionEvent } from '../../comair/session.js';
 import { FIRST_SYLLABLES, SECOND_SYLLABLES, getNameById, getNameBySyllables, FURBY_NAMES } from '../../data/boom-data.js';
 import { logoSvg, furbySvg, starSvg, iconSvg } from '../art.js';
-import { screenTimeout, el, svgEl, playSfx, showModal, closeModal, showToast, backButton, langSwitcher } from '../dom.js';
+import { screenTimeout, el, svgEl, playSfx, showModal, closeModal, showToast, backButton, langSwitcher, flipButton } from '../dom.js';
 import { itemArtSvg } from '../item-art.js';
+import { gestureSign, isTouchDevice, isUpsideDown } from '../orientation.js';
+
+let flipHintShown = false;
 
 export function renderSplash({ root, navigate }) {
   const s = getState();
@@ -45,7 +48,7 @@ export function renderSplash({ root, navigate }) {
           class: 'status-pill on',
           text: 'ComAir · 50 Hz · Boost',
         }),
-        langToggle,
+        el('div', { class: 'splash-top-right' }, isTouchDevice() ? flipButton() : null, langToggle),
       ),
       el(
         'div',
@@ -102,6 +105,20 @@ export function renderSplash({ root, navigate }) {
       ),
     ),
   );
+
+  if (isTouchDevice() && isUpsideDown() && !flipHintShown) {
+    flipHintShown = true;
+    setTimeout(() => {
+      showToast(
+        tr(
+          'Schermo ruotato di 180°: punta lo speaker verso Furby! Tocca ⟲180° per raddrizzare.',
+          'Screen flipped 180°: point your speaker toward Furby! Tap ⟲180° to flip upright.',
+        ),
+        'info',
+        4200,
+      );
+    }, 650);
+  }
 }
 
 /**
@@ -286,13 +303,14 @@ function createSyllableWheel(items, initialIndex, onChange, addCleanup) {
     if (!dragging) return;
     const now = performance.now();
     const dt = Math.max(1, now - lastT);
-    velocity = (ev.clientY - lastY) / dt;
+    const sign = gestureSign();
+    velocity = ((ev.clientY - lastY) * sign) / dt;
     lastY = ev.clientY;
     lastT = now;
-    dragOffset = ev.clientY - startY;
+    dragOffset = (ev.clientY - startY) * sign;
     while (dragOffset <= -ROW) {
       index = wrap(index + 1);
-      startY -= ROW;
+      startY -= ROW * sign;
       dragOffset += ROW;
       renderCells();
       playSfx('tap');
@@ -300,7 +318,7 @@ function createSyllableWheel(items, initialIndex, onChange, addCleanup) {
     }
     while (dragOffset >= ROW) {
       index = wrap(index - 1);
-      startY += ROW;
+      startY += ROW * sign;
       dragOffset -= ROW;
       renderCells();
       playSfx('tap');
@@ -325,7 +343,7 @@ function createSyllableWheel(items, initialIndex, onChange, addCleanup) {
   wheel.addEventListener('wheel', (ev) => {
     ev.preventDefault();
     if (Math.abs(ev.deltaY) < 2) return;
-    setIndex(index + (ev.deltaY > 0 ? 1 : -1));
+    setIndex(index + (ev.deltaY * gestureSign() > 0 ? 1 : -1));
     playSfx('tap');
   }, { passive: false });
 

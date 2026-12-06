@@ -8,6 +8,7 @@ import { PROFILES, BOOST_CHANNELS } from './comair/constants.js';
 import { el, svgEl, showModal, showToast, closeModal, playSfx } from './ui/dom.js';
 import { logoSvg, eggSvg } from './ui/art.js';
 import { EGG_UNLOCKS } from './data/commands.js';
+import { initOrientation, applyOrientation } from './ui/orientation.js';
 
 import { renderSplash, renderScan, renderNaming } from './ui/screens/splash-naming.js';
 import { renderHome, renderShower, renderPantry, renderSickbay, renderPoop } from './ui/screens/home-care.js';
@@ -136,6 +137,7 @@ subscribe((s) => {
     mount(top.route, top.params, { keepModal: true });
   }
   paintSideStatus(s);
+  applyOrientation({ animate: true });
   const grant = s.lastEggGrant;
   if (grant && grant.at > lastSeenEggGrantAt) {
     lastSeenEggGrantAt = grant.at;
@@ -376,4 +378,5 @@ buildSidePanel();
 const initialHash = location.hash.replace(/^#/, '');
 const initialRoute = ROUTES[initialHash] ? initialHash : 'splash';
 stack = [{ route: initialRoute, params: {} }];
+initOrientation();
 mount(initialRoute);

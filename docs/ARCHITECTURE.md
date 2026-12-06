@@ -89,7 +89,7 @@ Single plain-object state tree (schema `version: 2`) persisted under `localStora
 - `eggs: { discovered: string[], inventory: Record<eggId, count>, grantCount: number, incubating: { eggId, progress, lastTick } | null }`, `lastEggGrant: { eggId, isNewDesign, level, reason, at } | null`
 - `furblings: Array<{ uid, eggId, nameId, patternId, personalityId, named, needs: {play, spa, juice}, hatchedAt }>`, `activeFurblingUid: string | null`
 - `city: Resident[]` (max 54), `cityGiftTier`, `crystalUnlocked`
-- `settings: { profile, volume, micThreshold, keepAlive, sfx }`
+- `settings: { profile, volume, micThreshold, keepAlive, sfx, upsideDown: 'auto' | 'on' | 'off' }`
 - `connection: { micState, scanState, lastTx, lastRx }`, `log: LogEntry[]` (capped rolling buffer)
 
 `update(mutator)` deep-clones state, runs the mutation, accepts only a full-state object as replacement (helper return values from concise arrow mutators can never clobber state), notifies subscribers and schedules persistence. `deepMerge` preserves dynamic saved keys (such as per-egg `inventory` counts) while filling new defaults. `addXp()` loops over each crossed 100-XP threshold (`xp -= 100; level += 1; furbucks += 50; grantEggToken()`); `trySpendFurbucks(cost)` deducts atomically or leaves the balance untouched. `subscribe(fn)` returns an `unsubscribe` function. `tr(it, en)` (or `tr(bilingualObject)`) selects the active locale.
@@ -131,3 +131,11 @@ Physical Boost packets decoded by the mic receiver emit `boost-found`, populate 
 - Below `1080px`: `#phone-frame` fills the viewport (`100dvh`, safe-area padding for iOS notches).
 - At `≥1080px`: centered two-column stage — `480px` portrait phone bezel (max `900px` tall, `9:16`-ish viewport) on the left and `340px` ComAir Monitor on the right.
 - Vite dev server binds `0.0.0.0:5173` with `allowedHosts: true` so reverse-proxied sandbox previews work out of the box. Browser code never hardcodes `localhost` — all fetches/worklets/fonts resolve relative to `document.baseURI`.
+
+
+## 7. Phone / tablet 180° orientation (`src/ui/orientation.js`)
+
+Native `screen.orientation.lock('portrait-secondary')` is unavailable in normal mobile browser tabs (notably iOS Safari), so upside-down mode rotates `#phone-frame` with `transform: rotate(180deg)` around its center. Because `#screen-root`, `#modal-root` and `.toast-stack` all live inside `#phone-frame`, screens, dialogs and notifications flip together; `body.is-upside-down` hides the desktop ComAir side monitor on wide tablets.
+- **Policy:** `resolveUpsideDown('auto', isTouchDevice())` flips only when `(pointer: coarse)` matches (phones/tablets); desktop/laptop stays upright unless the user explicitly chooses `'on'`. Applied synchronously before the first `mount()` so there is no boot spin; manual toggles animate over 450 ms.
+- **Safe areas:** `--safe-top/right/bottom/left` wrap `env(safe-area-inset-*)` and swap top↔bottom / left↔right inside `#phone-frame.is-upside-down`.
+- **Gestures:** hit-testing follows CSS transforms natively, but viewport `clientX/clientY` deltas and `getBoundingClientRect()` Y ratios do not. Gesture handlers multiply deltas by `gestureSign()` (`-1` when flipped) — wall pet swipes, shelf mouse drag, naming wheels, Furby swipe-up and pantry toss — and the shower levers invert `(rect.bottom - clientY)` to `(clientY - rect.top)`.
